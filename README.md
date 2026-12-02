@@ -88,7 +88,7 @@ key = "R"
 starting_role = "TextField"
 actions = [
   "Focus",
-  "SelectAll",
+  "Select",
   "ShowMenu",
   { Sleep = 150 },
   { SearchFor = { role = "MenuItem", title = "Rewrite" } },

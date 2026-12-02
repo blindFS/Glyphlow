@@ -15,8 +15,7 @@ use tabled::Tabled;
 ///
 /// [`Any`](Self::Any), [`Some`](Self::Some), [`Generic`](Self::Generic) and
 /// [`CustomTarget`](Self::CustomTarget) are sentinels a workflow may use as its
-/// `starting_role`; they get progressively stricter. [`TextPiece`](Self::TextPiece)
-/// is a sentinel too, matched on the selection's kind instead. The rest mirror
+/// `starting_role`; they get progressively stricter. The rest mirror
 /// accessibility roles.
 #[derive(Debug, Default, PartialEq, Clone, Copy, Serialize, Deserialize)]
 pub enum RoleOfInterest {
@@ -37,7 +36,6 @@ pub enum RoleOfInterest {
     TextField,
     /// Text with no accessibility element behind it (clipboard, OCR).
     PseudoText,
-    TextPiece,
     Cell,
     /// The focused window. Satisfied by a window selection, or by no selection
     /// at all — the dashboard is already on a window before anything is picked.
@@ -63,8 +61,10 @@ pub struct CustomTarget {
 pub enum WorkFlowAction {
     /// Print the element's attributes as a notification.
     Debug,
-    SelectAll,
-    SelectTextPiece,
+    /// Select the current text context: the whole element, or the piece the
+    /// selection has been narrowed to.
+    #[serde(alias = "SelectAll", alias = "SelectTextPiece")]
+    Select,
     GoParent,
     Focus,
     Press,
@@ -923,7 +923,7 @@ fn default_workflows() -> Vec<WorkFlow> {
             valid_app_ids: None,
             actions: vec![
                 WorkFlowAction::Focus,
-                WorkFlowAction::SelectAll,
+                WorkFlowAction::Select,
                 WorkFlowAction::ShowMenu,
                 WorkFlowAction::Sleep(150),
                 WorkFlowAction::SearchFor(CustomTarget {
@@ -1936,6 +1936,30 @@ mod tests {
         assert_eq!(config.find_workflow("missing"), None);
         assert_eq!(config.find_workflow(""), None);
         assert_eq!(config.find_workflow("   "), None);
+    }
+
+    /// `SelectAll` and `SelectTextPiece` were merged into [`WorkFlowAction::Select`].
+    /// Old configs still spell either one, and new saves use the merged name.
+    #[test]
+    fn select_action_reads_old_spellings_and_saves_as_select() {
+        for spelling in ["SelectAll", "SelectTextPiece"] {
+            let toml_input = format!(
+                r#"
+                [[workflows]]
+                display = "Old"
+                key = "x"
+                starting_role = "Generic"
+                actions = ["{spelling}"]
+                "#
+            );
+
+            let config: GlyphlowConfig = toml::from_str(&toml_input).unwrap();
+            assert_eq!(config.workflows[0].actions, [WorkFlowAction::Select]);
+        }
+
+        let default = toml::to_string_pretty(&GlyphlowConfig::default()).unwrap();
+        assert!(default.contains("\"Select\""));
+        assert!(!default.contains("SelectAll") && !default.contains("SelectTextPiece"));
     }
 
     /// The three table cells the [`Tabled`] derive cannot infer. They live here
