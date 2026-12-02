@@ -161,8 +161,7 @@ impl AppEngine {
             RoleOfInterest::ScrollBar => MenuScope::Scroll,
             RoleOfInterest::TextField
             | RoleOfInterest::StaticText
-            | RoleOfInterest::PseudoText
-            | RoleOfInterest::TextPiece => MenuScope::Text,
+            | RoleOfInterest::PseudoText => MenuScope::Text,
             _ if self.target == Target::Text => MenuScope::Text,
             _ if self.target == Target::Scrollable => MenuScope::Scroll,
             _ => MenuScope::Dashboard,
