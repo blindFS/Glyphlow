@@ -509,6 +509,7 @@ impl AppEngine {
     /// Try both ranged primitives until one actually changes the text. A
     /// whole-value write here would drop every formatting run.
     fn apply_ranged_edits(ele: &AXUIElement, current: CFString, new_text: &str) {
+        // `Cow` borrows the CFString's buffer unless it was UTF-16.
         let edits = text_edits(&Cow::from(&current), new_text);
         // Settability only picks the order; an inconclusive readback must not
         // apply the same edits twice through the other channel.
