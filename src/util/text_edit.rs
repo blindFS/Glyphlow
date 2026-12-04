@@ -5,71 +5,68 @@ pub(crate) struct TextEdit {
     pub(crate) replacement: String,
 }
 
-/// Byte ranges of the changed middle; `prefix_units` is its UTF-16 start.
+/// The differing middle after trimming the common head and tail.
 struct Changed {
-    old_start: usize,
+    /// Byte offset both sides share, since the head is identical.
+    start: usize,
     old_end: usize,
-    new_start: usize,
     new_end: usize,
-    prefix_units: usize,
+    /// UTF-16 offset where the middle starts.
+    units: usize,
 }
 
 fn changed_middle(old: &str, new: &str) -> Changed {
-    let mut old_rev = old.char_indices().rev();
-    let mut new_rev = new.char_indices().rev();
-    let mut suffix_bytes = 0;
-    while let (Some((_, oc)), Some((_, nc))) = (old_rev.next(), new_rev.next()) {
-        if oc != nc {
-            break;
-        }
-        suffix_bytes += oc.len_utf8();
-    }
+    let suffix: usize = old
+        .chars()
+        .rev()
+        .zip(new.chars().rev())
+        .take_while(|(a, b)| a == b)
+        .map(|(c, _)| c.len_utf8())
+        .sum();
 
-    // Equal chars have equal UTF-8 lengths, so one byte count serves both
-    // sides; clamping it keeps the head and tail from overlapping.
-    let limit = old.len().min(new.len()) - suffix_bytes;
-    let mut prefix_bytes = 0;
-    let mut prefix_units = 0;
-    for ((i, oc), (_, nc)) in old.char_indices().zip(new.char_indices()) {
-        if oc != nc || i + oc.len_utf8() > limit {
+    // Equal chars have equal widths, so `suffix` fits both sides. Clamping by
+    // it stops the head and tail from overlapping.
+    let limit = old.len().min(new.len()) - suffix;
+    let mut start = 0;
+    let mut units = 0;
+    for ((i, a), (_, b)) in old.char_indices().zip(new.char_indices()) {
+        if a != b || i + a.len_utf8() > limit {
             break;
         }
-        prefix_bytes = i + oc.len_utf8();
-        prefix_units += oc.len_utf16();
+        start = i + a.len_utf8();
+        units += a.len_utf16();
     }
 
     Changed {
-        old_start: prefix_bytes,
-        old_end: old.len() - suffix_bytes,
-        new_start: prefix_bytes,
-        new_end: new.len() - suffix_bytes,
-        prefix_units,
+        start,
+        old_end: old.len() - suffix,
+        new_end: new.len() - suffix,
+        units,
     }
 }
 
-/// Minimal edits turning `old` into `new`, in ascending UTF-16 offset order.
+/// Minimal edits turning `old` into `new`, in ascending UTF-16 order.
 /// Apply back-to-front so earlier offsets stay valid.
 pub(crate) fn text_edits(old: &str, new: &str) -> Vec<TextEdit> {
     let mid = changed_middle(old, new);
-    let old_mid = &old[mid.old_start..mid.old_end];
-    let new_mid = &new[mid.new_start..mid.new_end];
+    let old_mid = &old[mid.start..mid.old_end];
+    let new_mid = &new[mid.start..mid.new_end];
 
     if old_mid.is_empty() {
         return if new_mid.is_empty() {
             Vec::new()
         } else {
             vec![TextEdit {
-                location: mid.prefix_units as isize,
+                location: mid.units as isize,
                 length: 0,
                 replacement: new_mid.into(),
             }]
         };
     }
-    // A pure deletion, or a middle past the diff cap: one replacement of the
-    // whole middle, without collecting chars or running Myers.
+    // A pure deletion, or a middle too big to diff: replace it wholesale.
     if new_mid.is_empty() || old_mid.chars().count() + new_mid.chars().count() > MAX_DIFF_CHARS {
         return vec![TextEdit {
-            location: mid.prefix_units as isize,
+            location: mid.units as isize,
             length: old_mid.encode_utf16().count() as isize,
             replacement: new_mid.into(),
         }];
@@ -78,18 +75,20 @@ pub(crate) fn text_edits(old: &str, new: &str) -> Vec<TextEdit> {
     let before: Vec<char> = old_mid.chars().collect();
     let after: Vec<char> = new_mid.chars().collect();
     let mut edits = Vec::new();
-    let mut cursor = 0;
-    let mut units = mid.prefix_units;
+    let mut units = mid.units;
+    let mut done = 0;
     diff(&before, &after, |(start, end, new_start, new_end)| {
-        while cursor < start {
-            units += before[cursor].len_utf16();
-            cursor += 1;
-        }
+        // Ranges ascend, so this walk is linear overall.
+        units += before[done..start]
+            .iter()
+            .map(|c| c.len_utf16())
+            .sum::<usize>();
         let location = units;
-        while cursor < end {
-            units += before[cursor].len_utf16();
-            cursor += 1;
-        }
+        units += before[start..end]
+            .iter()
+            .map(|c| c.len_utf16())
+            .sum::<usize>();
+        done = end;
         edits.push(TextEdit {
             location: location as isize,
             length: (units - location) as isize,
@@ -107,8 +106,8 @@ type CharEdit = (usize, usize, usize, usize);
 #[derive(Clone, Copy)]
 enum Step {
     Equal(usize),
-    Delete(usize),
-    Insert(usize),
+    Delete,
+    Insert,
 }
 
 /// Myers' shortest edit script as `(old_start, old_end, new_start, new_end)`
@@ -116,17 +115,18 @@ enum Step {
 /// ascending order, so the caller needs no intermediate buffer.
 fn diff(a: &[char], b: &[char], mut emit: impl FnMut(CharEdit)) {
     let (n, m) = (a.len(), b.len());
-    let full = || (0, n, 0, m);
-    let max = (n + m).max(1);
-    let offset = max;
-    let stride = 2 * max + 1;
+    // `k = x - y` only ever reaches `±d`, and `d` is capped, so the row is
+    // `2 * cap + 3` wide instead of `2 * (n + m) + 1`.
+    let cap = (n + m).min(MAX_DIFF_COST);
+    let offset = cap + 1;
+    let stride = 2 * cap + 3;
     let mut v = vec![0isize; stride];
-    // One flat buffer instead of a Vec per edit distance; every row is stride
-    // wide, so backtracking only needs `d * stride + offset + k`.
-    let mut trace = Vec::new();
+    // One row per edit distance, recorded before the row is computed.
+    // Reserving up front avoids the doubling spike of growing into it.
+    let mut trace = Vec::with_capacity((cap + 1) * stride);
     let mut found = false;
 
-    for d in 0..=(n + m).min(MAX_DIFF_COST) {
+    for d in 0..=cap {
         trace.extend_from_slice(&v);
         let di = d as isize;
         let mut k = -di;
@@ -154,20 +154,20 @@ fn diff(a: &[char], b: &[char], mut emit: impl FnMut(CharEdit)) {
         }
     }
     if !found {
-        emit(full());
+        emit((0, n, 0, m));
         return;
     }
 
+    let at = |d: usize, k: isize| trace[d * stride + (offset as isize + k) as usize];
     let (mut x, mut y) = (n as isize, m as isize);
     let mut steps = Vec::new();
-    let at = |d: usize, k: isize| trace[d * stride + (offset as isize + k) as usize];
     for d in (0..trace.len() / stride).rev() {
         let k = x - y;
         let di = d as isize;
         let insert = k == -di || (k != di && at(d, k - 1) < at(d, k + 1));
         let prev_k = if insert { k + 1 } else { k - 1 };
         let prev_x = at(d, prev_k);
-        let prev_y = prev_x - prev_k;
+        // Where the snake after this edit starts.
         let snake_x = if d == 0 {
             0
         } else if insert {
@@ -179,18 +179,15 @@ fn diff(a: &[char], b: &[char], mut emit: impl FnMut(CharEdit)) {
             steps.push(Step::Equal((x - snake_x) as usize));
         }
         if d > 0 {
-            steps.push(if insert {
-                Step::Insert(1)
-            } else {
-                Step::Delete(1)
-            });
+            steps.push(if insert { Step::Insert } else { Step::Delete });
         }
         x = prev_x;
-        y = prev_y;
+        y = prev_x - prev_k;
     }
 
     let (mut old_pos, mut new_pos) = (0, 0);
     let (mut pending_old, mut pending_new) = (0, 0);
+    // The trailing `Equal(0)` flushes a script that ends on a change.
     for step in steps
         .into_iter()
         .rev()
@@ -211,13 +208,13 @@ fn diff(a: &[char], b: &[char], mut emit: impl FnMut(CharEdit)) {
                 old_pos += len;
                 new_pos += len;
             }
-            Step::Delete(len) => {
-                pending_old += len;
-                old_pos += len;
+            Step::Delete => {
+                pending_old += 1;
+                old_pos += 1;
             }
-            Step::Insert(len) => {
-                pending_new += len;
-                new_pos += len;
+            Step::Insert => {
+                pending_new += 1;
+                new_pos += 1;
             }
         }
     }
