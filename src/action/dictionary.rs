@@ -7,14 +7,14 @@ use core_foundation::{
 };
 use objc2::{
     rc::{Retained, autoreleasepool},
-    runtime::{AnyObject, ProtocolObject},
+    runtime::AnyObject,
 };
 use objc2_app_kit::{
     NSDocumentTypeDocumentAttribute, NSForegroundColorAttributeName, NSHTMLTextDocumentType,
-    NSMutableAttributedStringDocumentFormats, NSPasteboard, NSPasteboardTypeString,
+    NSMutableAttributedStringDocumentFormats,
 };
 use objc2_foundation::{
-    NSArray, NSDictionary, NSMutableAttributedString, NSRange, NSString, NSUTF8StringEncoding,
+    NSDictionary, NSMutableAttributedString, NSRange, NSString, NSUTF8StringEncoding,
 };
 use std::{collections::HashMap, ffi::c_void};
 
@@ -155,26 +155,6 @@ pub(crate) fn html_to_attributed_string(
         Some(attr_str)
     }
 }
-
-pub fn text_to_clipboard(text: &str) {
-    autoreleasepool(|_| {
-        let pb = NSPasteboard::generalPasteboard();
-        pb.clearContents();
-        let ns_string = NSString::from_str(text);
-        let proto_string = ProtocolObject::from_retained(ns_string);
-        let objects = NSArray::from_retained_slice(&[proto_string]);
-        pb.writeObjects(&objects);
-    })
-}
-
-pub(crate) fn text_from_clipboard() -> Option<String> {
-    autoreleasepool(|_| {
-        let pb = NSPasteboard::generalPasteboard();
-        pb.stringForType(unsafe { NSPasteboardTypeString })
-            .map(|rnss| rnss.to_string())
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

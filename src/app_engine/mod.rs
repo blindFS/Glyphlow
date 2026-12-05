@@ -1,13 +1,11 @@
 use crate::{
-    AppSignal, KeyState, Mode, ModifierKey,
+    AppSignal, KeyState, Mode,
     action::{OCRResult, WordPicker},
     ax_element::{ElementCache, ElementOfInterest, Target},
-    config::{AppOverride, GlyphlowConfig, RoleOfInterest, WorkFlowAction},
-    os_util::AppWindowInfo,
+    config::{AppOverride, GlyphlowConfig, WorkFlowAction},
     user_interface::{HintBox, UIDrawer, get_screen_frames},
-    util::Frame,
+    util::{AppWindowInfo, Frame},
 };
-use monio::{Button, Key};
 use objc2::MainThreadMarker;
 use std::{
     collections::VecDeque,
@@ -17,6 +15,7 @@ use std::{
 use tokio::sync::mpsc::Sender;
 
 use grid::GridSession;
+use selection::{ClickModifiers, MultiSelectionState};
 
 mod drawing;
 mod filtering;
@@ -24,123 +23,14 @@ mod grid;
 mod interaction;
 mod lifecycle;
 mod menu;
+mod selection;
 mod workflow;
-
-pub use menu::MenuScope;
 
 /// Send `signal` after `millis`, for a follow-up the engine schedules rather
 /// than waits for.
 async fn delay<T>(sender: Sender<T>, signal: T, millis: u64) {
     tokio::time::sleep(std::time::Duration::from_millis(millis)).await;
     let _ = sender.send(signal).await;
-}
-
-/// Tracks the two ends of a multi-selection: the first picked hint, and the role
-/// of the elements picked so far, which keeps both ends the same kind.
-#[derive(Debug, Default)]
-pub(super) struct MultiSelectionState {
-    pub(super) is_on: bool,
-    pub(super) one_side_idx: Option<usize>,
-    pub(super) role: Option<RoleOfInterest>,
-}
-
-impl MultiSelectionState {
-    pub(super) fn toggle(&mut self) {
-        self.is_on = !self.is_on;
-        self.one_side_idx = None;
-        self.role = None;
-    }
-
-    pub(super) fn reset(&mut self) {
-        self.is_on = false;
-        self.one_side_idx = None;
-        self.role = None;
-    }
-
-    pub(super) fn clear_one_side(&mut self) {
-        self.one_side_idx = None;
-    }
-
-    pub(super) fn set_one_side(&mut self, other: usize) -> Option<(usize, usize)> {
-        if let Some(one) = self.one_side_idx {
-            Some((one, other))
-        } else {
-            self.one_side_idx = Some(other);
-            None
-        }
-    }
-}
-
-/// The modifier keys the user has tapped while filtering/grid-moving.
-#[derive(Debug, Default, Clone, Copy)]
-pub(super) struct ClickModifiers {
-    shift: bool,
-    ctrl: bool,
-    alt: bool,
-    meta: bool,
-    tab: bool,
-}
-
-impl ClickModifiers {
-    /// Flip `key`, the way tapping it a second time does.
-    pub(super) fn toggle(&mut self, key: ModifierKey) {
-        let slot = match key {
-            ModifierKey::Shift => &mut self.shift,
-            ModifierKey::Ctrl => &mut self.ctrl,
-            ModifierKey::Alt => &mut self.alt,
-            ModifierKey::Meta => &mut self.meta,
-            ModifierKey::Tab => &mut self.tab,
-        };
-        *slot = !*slot;
-    }
-
-    pub(super) fn reset(&mut self) {
-        *self = Self::default();
-    }
-
-    pub(super) fn is_active(&self) -> bool {
-        self.shift || self.ctrl || self.alt || self.meta || self.tab
-    }
-
-    /// The held modifiers, in the order they are written.
-    fn held(&self) -> impl Iterator<Item = ModifierKey> + '_ {
-        [
-            (self.shift, ModifierKey::Shift),
-            (self.ctrl, ModifierKey::Ctrl),
-            (self.alt, ModifierKey::Alt),
-            (self.meta, ModifierKey::Meta),
-        ]
-        .into_iter()
-        .filter_map(|(held, key)| held.then_some(key))
-    }
-
-    /// The keys to hold down around a click.
-    pub(super) fn keys(&self) -> Vec<Key> {
-        self.held().map(ModifierKey::key).collect()
-    }
-
-    pub(super) fn click_type(&self) -> &'static str {
-        if self.tab { "Right" } else { "Left" }
-    }
-
-    pub(super) fn button(&self) -> Button {
-        if self.tab {
-            Button::Right
-        } else {
-            Button::Left
-        }
-    }
-
-    /// The combination as it is written, or `None` when nothing is held.
-    pub(super) fn label(&self) -> String {
-        let held: Vec<&str> = self.held().map(ModifierKey::label).collect();
-
-        if held.is_empty() {
-            "None".into()
-        } else {
-            held.join("+")
-        }
-    }
 }
 
 /// The server's whole runtime state: the picked element, the drawing layers, the

@@ -11,7 +11,8 @@ use core_foundation::{
 use objc2::rc::Retained;
 use objc2_app_kit::{NSRunningApplication, NSWorkspace};
 
-use crate::{ax_element::GetAttribute, util::Frame};
+use super::Frame;
+use crate::ax_element::GetAttribute;
 
 const ELECTRON_FRAMEWORKS: [&str; 6] = [
     "Electron Framework.framework", // Standard Electron (VS Code, Slack, Discord)

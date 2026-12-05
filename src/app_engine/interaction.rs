@@ -7,7 +7,7 @@ use crate::{
     },
     ax_element::{ElementOfInterest, GetAttribute, SetAttribute},
     config::RoleOfInterest,
-    os_util::pointer_position,
+    util::pointer_position,
 };
 use accessibility::{AXUIElement, AXUIElementActions, AXUIElementAttributes};
 use accessibility_sys::{

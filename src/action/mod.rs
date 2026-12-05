@@ -1,7 +1,9 @@
-mod element_action;
-mod text_action;
+mod capture;
+mod clipboard;
+mod dictionary;
 mod word_picker;
 
-pub(crate) use element_action::*;
-pub use text_action::*;
+pub(crate) use capture::*;
+pub use clipboard::*;
+pub(crate) use dictionary::*;
 pub(crate) use word_picker::*;
