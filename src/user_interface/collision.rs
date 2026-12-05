@@ -1,6 +1,5 @@
 use super::HintBox;
-use crate::os_util::move_pointer;
-use crate::util::Frame;
+use crate::util::{Frame, move_pointer};
 use rstar::{AABB, RTree, RTreeObject};
 use std::collections::{HashMap, VecDeque};
 
@@ -15,7 +14,7 @@ pub fn resolve_collisions(boxes: &mut Vec<HintBox>, digits: u32, margin_size: f6
     // A test has no pointer worth respecting, and reading the real one would make
     // the layout depend on where the mouse happens to be.
     #[cfg(not(test))]
-    let pointer = crate::os_util::pointer_position();
+    let pointer = crate::util::pointer_position();
     #[cfg(test)]
     let pointer: Option<(f64, f64)> = None;
 

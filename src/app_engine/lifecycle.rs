@@ -5,10 +5,10 @@ use crate::{
         ElementOfInterest, ElementSignal, GetAttribute, Target, ThreadSafeElement, traverse,
     },
     config::{GlyphlowConfig, RoleOfInterest, VisibilityCheckingLevel},
-    os_util::{AppWindowInfo, element_at_point, get_focused_window},
     user_interface::{
         HintBox, MenuString, MenuStyle, find_overlaps, frame_color, resolve_collisions,
     },
+    util::{AppWindowInfo, element_at_point, get_focused_window},
 };
 use accessibility::{AXUIElement, AXUIElementAttributes};
 use accessibility_sys::AXUIElementRef;

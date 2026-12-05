@@ -3,9 +3,8 @@ use crate::{
     Mode,
     ax_element::ElementOfInterest,
     config::{GridConfig, RoleOfInterest},
-    os_util::pointer_position,
     user_interface::{GridOverlay, cell_frame, parent_frame},
-    util::Frame,
+    util::{Frame, pointer_position},
 };
 
 /// Where a recursive-grid run currently is.

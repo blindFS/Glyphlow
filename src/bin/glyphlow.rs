@@ -6,7 +6,7 @@ use glyphlow::{
     AppEngine, AppSignal, KeyListener, KeyState, Mode,
     config::{GlyphlowConfig, get_config_path},
     ipc,
-    os_util::check_accessibility_permissions,
+    util::check_accessibility_permissions,
 };
 use monio::{EventType, grab};
 use notify::RecursiveMode;

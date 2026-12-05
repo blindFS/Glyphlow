@@ -4,7 +4,6 @@ pub mod ax_element;
 pub mod config;
 pub mod ipc;
 mod key_listener;
-pub mod os_util;
 pub mod signal;
 pub(crate) mod user_interface;
 pub mod util;

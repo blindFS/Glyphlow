@@ -3,9 +3,8 @@ use crate::{
     action::{OCRResult, WordPicker},
     ax_element::{ElementCache, ElementOfInterest, Target},
     config::{AppOverride, GlyphlowConfig, WorkFlowAction},
-    os_util::AppWindowInfo,
     user_interface::{HintBox, UIDrawer, get_screen_frames},
-    util::Frame,
+    util::{AppWindowInfo, Frame},
 };
 use objc2::MainThreadMarker;
 use std::{
