@@ -1,5 +1,3 @@
-//! The elements of interest themselves, and the cache one traversal fills.
-
 use super::Target;
 use super::attribute::{ElementBasicAttributes, GetAttribute};
 use crate::config::{GlyphlowConfig, RoleOfInterest};

@@ -1,9 +1,3 @@
-//! A screenshot of a frame, and OCR over what it shows.
-//!
-//! Both are asynchronous underneath — ScreenCaptureKit answers through a
-//! completion handler, Vision through a request — so every wait here pumps the
-//! run loop rather than blocking it.
-
 use std::{
     sync::mpsc::{Receiver, RecvTimeoutError, channel},
     thread,

@@ -1,6 +1,3 @@
-//! The overlay's coordinate space: the screens it spans, the window it lives in,
-//! and the flip between AX (top-left) and layer (bottom-left) coordinates.
-
 use crate::util::Frame;
 use objc2::{MainThreadMarker, MainThreadOnly, rc::Retained};
 use objc2_app_kit::{

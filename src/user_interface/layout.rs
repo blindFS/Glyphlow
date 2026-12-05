@@ -1,9 +1,3 @@
-//! Where a hint box goes: measuring its label, placing it inside the overlay,
-//! and keeping its triangle pointed at the element.
-//!
-//! These are `impl HintBox` blocks rather than free functions so call sites keep
-//! reading `hb.set_label(..)` / `hb.refresh(..)`.
-
 use super::{HintBox, calibrated_origin};
 use crate::config::GlyphlowTheme;
 use crate::util::{Frame, estimate_frame_for_text};

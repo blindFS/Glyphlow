@@ -1,8 +1,3 @@
-//! Measuring and formatting text with CoreText.
-//!
-//! Everything here is about the shape of a string — how large it lays out, how
-//! to shrink or truncate it — and knows nothing about elements or hint boxes.
-
 use core_foundation::{attributed_string::CFAttributedStringRef, base::CFRange};
 use core_graphics_types::geometry::CGSize;
 use core_text::framesetter::CTFramesetter;

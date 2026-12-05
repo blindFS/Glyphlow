@@ -1,9 +1,3 @@
-//! Selecting a range of text that spans several positioned elements.
-//!
-//! A multi-selection is expressed as two picked ends, but the text between them
-//! has to be reassembled from every word on the way — including the words on the
-//! same line as either end — which is what [`select_text_range`] does.
-
 use super::frame::Frame;
 use unicode_width::UnicodeWidthStr;
 

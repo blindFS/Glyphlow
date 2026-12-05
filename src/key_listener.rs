@@ -1,8 +1,3 @@
-//! Turns physical keys into [`AppSignal`]s.
-//!
-//! Nothing here knows about menus: a menu key is forwarded unresolved, because
-//! which row it completes depends on the selection, which only the engine has.
-
 use std::{
     collections::HashSet,
     sync::{Mutex, MutexGuard},

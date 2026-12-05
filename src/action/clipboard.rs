@@ -1,5 +1,3 @@
-//! Reading and writing the general pasteboard.
-
 use objc2::rc::autoreleasepool;
 use objc2::runtime::ProtocolObject;
 use objc2_app_kit::{NSPasteboard, NSPasteboardTypeString};

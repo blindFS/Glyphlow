@@ -1,6 +1,3 @@
-//! What the config says can be done: which roles are interesting, and the
-//! actions and workflows the user can bind.
-
 use serde::{Deserialize, Serialize};
 use tabled::Tabled;
 

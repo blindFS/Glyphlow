@@ -1,8 +1,3 @@
-//! The hint box itself: its layers, and how they are painted.
-//!
-//! Measuring, placing and de-colliding live in [`super::layout`] and
-//! [`super::collision`], which extend this type with their own `impl` blocks.
-
 use super::collision::resolve_collisions;
 use super::{SHADOW_OFFSET_Y, SHADOW_OPACITY, SHADOW_RADIUS, calibrated_origin};
 use crate::config::{GlyphlowTheme, HintKeys};

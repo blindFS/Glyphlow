@@ -1,7 +1,3 @@
-//! Turning what the user typed into something a hint or a word can be matched
-//! against: the in-band word separator, the query pattern, and the folding that
-//! makes both sides comparable.
-
 use regex::Regex;
 
 /// What `Key::Space` becomes while searching, so a typed space separates terms

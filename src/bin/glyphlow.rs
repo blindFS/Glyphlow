@@ -1,6 +1,3 @@
-//! The `glyphlow` server: an event tap, a file watcher, an IPC socket and a
-//! run-loop tick, all driven from the main thread.
-
 use core_foundation::{
     base::Boolean,
     runloop::{CFRunLoopRunInMode, kCFRunLoopDefaultMode},

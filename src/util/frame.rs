@@ -1,10 +1,3 @@
-//! The rectangle every layer of Glyphlow agrees on.
-//!
-//! [`Frame`] is an axis-aligned rectangle in AX screen coordinates (top-left
-//! origin). It is the currency between the accessibility tree, the hint layout
-//! and the drawing layers, so it gets a file of its own rather than living
-//! inside any one of them.
-
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use std::{
     cmp::Ordering,
@@ -13,7 +6,7 @@ use std::{
 
 /// An axis-aligned rectangle in AX screen coordinates (top-left origin). The
 /// layer coordinates the UI draws in are bottom-left, and
-/// [`crate::user_interface::calibrated_origin`] is the only place that converts.
+/// `crate::user_interface::calibrated_origin` is the only place that converts.
 #[derive(Debug, Clone, PartialEq, Copy, Default)]
 pub struct Frame {
     pub top_left: CGPoint,

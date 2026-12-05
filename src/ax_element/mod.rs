@@ -1,11 +1,3 @@
-//! Reading the accessibility tree: what an element is, which ones matter, and
-//! how to walk them.
-//!
-//! - [`attribute`] — the raw AX attribute reads and writes.
-//! - [`target`] — matching an element against a configured target.
-//! - [`element`] — the elements of interest, and the per-traversal cache.
-//! - [`traverse`] — the depth-first walk that produces them.
-
 mod attribute;
 mod element;
 mod target;
@@ -38,6 +30,6 @@ pub enum Target {
     /// The element explorer: walk the raw tree, keeping duplicates.
     ChildElement,
     Scrollable,
-    /// Elements matching a compiled [`CustomTarget`] search.
+    /// Elements matching a compiled [`crate::config::CustomTarget`] search.
     Custom(Box<CompiledTarget>),
 }

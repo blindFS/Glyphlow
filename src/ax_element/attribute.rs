@@ -1,6 +1,3 @@
-//! Reading and writing accessibility attributes, and the four every element is
-//! first asked for.
-
 use super::target::{CompiledTarget, matches_pattern};
 use crate::util::Frame;
 use accessibility::{AXAttribute, AXUIElement, AXUIElementAttributes};

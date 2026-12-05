@@ -1,12 +1,3 @@
-//! Command line client for the Glyphlow server.
-//!
-//! Parses its arguments with `clap`, translates them into an [`AppSignal`] and
-//! hands that to the running `glyphlow` server over its Unix socket.
-//!
-//! `workflow list` and `complete` are the exceptions: they never talk to the
-//! server. The first reads the config from disk, the second just prints a shell
-//! completion script derived from the command definition.
-
 use std::{io::Write, process::ExitCode};
 
 use clap::{

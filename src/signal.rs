@@ -1,10 +1,3 @@
-//! The vocabulary the server, the CLI and the engine share.
-//!
-//! [`AppSignal`] is both the in-process message the engine handles and the JSON
-//! payload the CLI sends over the socket, and [`Mode`] is the state machine it
-//! drives. Keeping them apart from [`crate::KeyListener`] means a client only
-//! ever depends on the protocol, not on how keys are turned into it.
-
 use std::path::PathBuf;
 
 use monio::Key;

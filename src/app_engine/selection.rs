@@ -1,9 +1,3 @@
-//! What the user has picked so far, and how the next click should land.
-//!
-//! Both are small pieces of state the engine holds between keys: the two ends of
-//! a multi-selection, and the modifier taps that turn a pick into a modified
-//! click. Keeping them here leaves [`super`] with the engine itself.
-
 use crate::ModifierKey;
 use crate::config::RoleOfInterest;
 use monio::{Button, Key};

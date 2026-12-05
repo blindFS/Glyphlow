@@ -1,11 +1,3 @@
-//! Everything the user can configure: the live [`GlyphlowConfig`], the per-app
-//! overrides layered on top of it, and the sub-tables it is made of.
-//!
-//! The sub-modules hold one concern each — [`theme`] the look, [`keys`] the
-//! keybindings and hint alphabets, [`workflow`] the bindable actions, [`grid`]
-//! the recursive grid — and this module re-exports them, so callers keep writing
-//! `config::HintKeys` rather than reaching into the sub-module.
-
 mod grid;
 mod keys;
 mod theme;

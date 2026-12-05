@@ -1,5 +1,3 @@
-//! The recursive grid's geometry and look.
-
 use objc2::rc::Retained;
 use objc2_app_kit::NSFont;
 use objc2_core_foundation::CFRetained;

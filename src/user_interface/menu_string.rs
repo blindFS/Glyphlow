@@ -1,8 +1,3 @@
-//! The text a menu shows, and the styles its spans are painted in.
-//!
-//! Spans are UTF-16 ranges, the unit `NSAttributedString` counts in, so a row
-//! carrying non-BMP glyphs styles the characters it means.
-
 use crate::config::{GlyphlowTheme, cgcolor_to_rgba};
 use objc2_core_foundation::CFRetained;
 use objc2_core_graphics::CGColor;

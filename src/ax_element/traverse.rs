@@ -1,5 +1,3 @@
-//! Walking the accessibility tree depth-first, reporting what matches.
-
 use super::attribute::{ElementBasicAttributes, GetAttribute};
 use super::element::{ElementOfInterest, ThreadSafeElement, role_to_interest};
 use super::{ElementSignal, Target};

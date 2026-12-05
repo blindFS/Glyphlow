@@ -1,6 +1,3 @@
-//! Keys as characters: what a physical key types, how a combination is written
-//! in the config, and which keys can label a hint or a grid cell.
-
 use monio::Key;
 use serde::{Deserialize, Serialize};
 

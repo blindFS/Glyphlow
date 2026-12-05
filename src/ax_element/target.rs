@@ -1,9 +1,3 @@
-//! Matching an element against a [`CustomTarget`] from the config.
-//!
-//! The pattern strings stay strings in the config and on the wire; they are
-//! compiled into [`Regex`]es lazily, on the first element that has to be tested
-//! against them.
-
 use crate::config::CustomTarget;
 use regex::Regex;
 use serde::{Deserialize, Serialize};

@@ -1,8 +1,3 @@
-//! Looking a word up in the system dictionaries, as rich text.
-//!
-//! The Dictionary Services API hands back HTML, which
-//! [`html_to_attributed_string`] turns into the attributed string the menu draws.
-
 use crate::{config::GlyphlowTheme, util::apply_line_spacing};
 use core_foundation::{
     array::{CFArray, CFArrayGetCount, CFArrayGetValueAtIndex, CFArrayRef},

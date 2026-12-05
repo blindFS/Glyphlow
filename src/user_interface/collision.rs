@@ -1,8 +1,3 @@
-//! Keeping hint boxes off each other, and finding frames that overlap.
-//!
-//! Resolution is a spatial grid plus a work queue: a box pushed into a new
-//! collision is queued again, and the operation budget bounds the work.
-
 use super::HintBox;
 use crate::os_util::move_pointer;
 use crate::util::Frame;
