@@ -1,21 +1,8 @@
 use super::AppEngine;
 use crate::{
     AppSignal, Mode, ScrollAction, TextAction, ax_element::Target, config::RoleOfInterest,
+    signal::MenuScope,
 };
-
-/// Which menu is up, and therefore which rows a key is resolved against.
-///
-/// The scope is carried by [`Mode::Menu`] rather than derived from the selection
-/// on every key: whoever draws a menu records what it drew, so the drawing and
-/// the key resolution cannot disagree.
-#[derive(Debug, PartialEq, Eq, Clone, Copy)]
-pub enum MenuScope {
-    /// Nothing picked yet: targets, and workflows that apply anywhere.
-    Dashboard,
-    Text,
-    Image,
-    Scroll,
-}
 
 /// One keyed row of a menu: what the key is, what it shows and what it runs.
 pub(super) struct MenuRow<'a> {
@@ -24,6 +11,7 @@ pub(super) struct MenuRow<'a> {
     pub(super) action: AppSignal,
 }
 
+/// What each scope offers, and how a key resolves against it.
 impl MenuScope {
     /// The menu's title line.
     pub(super) fn header(self) -> &'static str {

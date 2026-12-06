@@ -1,10 +1,3 @@
-//! The Unix socket protocol between the `glyphlow` server and its clients.
-//!
-//! A client sends one newline-terminated, JSON encoded [`AppSignal`] and gets no
-//! reply; the server feeds it into [`crate::AppEngine::handle_signal`]. Path
-//! resolution lives here rather than in each binary, so server and client always
-//! agree on where the socket is.
-
 use crate::AppSignal;
 use std::path::PathBuf;
 use tokio::io::AsyncWriteExt;

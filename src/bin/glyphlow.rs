@@ -1,6 +1,3 @@
-//! The `glyphlow` server: an event tap, a file watcher, an IPC socket and a
-//! run-loop tick, all driven from the main thread.
-
 use core_foundation::{
     base::Boolean,
     runloop::{CFRunLoopRunInMode, kCFRunLoopDefaultMode},
@@ -9,7 +6,7 @@ use glyphlow::{
     AppEngine, AppSignal, KeyListener, KeyState, Mode,
     config::{GlyphlowConfig, get_config_path},
     ipc,
-    os_util::check_accessibility_permissions,
+    util::check_accessibility_permissions,
 };
 use monio::{EventType, grab};
 use notify::RecursiveMode;

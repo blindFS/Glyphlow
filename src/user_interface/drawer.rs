@@ -1,21 +1,19 @@
 use super::SHADOW_OPACITY;
+use super::menu_string::{MenuString, MenuStyle, dimmed};
+use super::overlay::{GlyphlowDrawingLayer, calibrated_origin, create_overlay_window, flip_y};
 use crate::{
     ScrollAction,
-    config::{GlyphlowTheme, cgcolor_to_rgba},
+    config::GlyphlowTheme,
     util::{
         Frame, apply_line_spacing, estimate_frame_for_text, format_fixed_width, shrink_font_size,
     },
 };
 use objc2::{
-    AnyThread, MainThreadMarker, MainThreadOnly,
+    AnyThread, MainThreadMarker,
     rc::{Retained, autoreleasepool},
 };
-use objc2_app_kit::{
-    NSBackingStoreType, NSColor, NSFont, NSFontAttributeName, NSForegroundColorAttributeName,
-    NSScreen, NSWindow, NSWindowCollectionBehavior, NSWindowStyleMask,
-};
-use objc2_core_foundation::{CFRetained, CGSize};
-use objc2_core_graphics::CGColor;
+use objc2_app_kit::{NSFont, NSFontAttributeName, NSForegroundColorAttributeName};
+use objc2_core_foundation::CGSize;
 use objc2_foundation::{NSMutableAttributedString, NSPoint, NSRange, NSRect, NSSize, NSString};
 use objc2_quartz_core::{CALayer, CATextLayer, CATransaction};
 use std::cell::Cell;
@@ -37,125 +35,6 @@ macro_rules! without_animations {
 
 pub(crate) use without_animations;
 
-/// How a span of text stands out from the rest of the string.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum MenuStyle {
-    Key,
-    Text,
-    Header,
-    Error,
-    Dim,
-}
-
-/// How far [`MenuStyle::Dim`] fades the menu's foreground colour.
-const DIM_ALPHA_DIVISOR: u8 = 3;
-
-/// `color` faded to a fraction of its alpha, for text that should recede.
-fn dimmed(color: &CFRetained<CGColor>) -> CFRetained<CGColor> {
-    let (r, g, b, a) = cgcolor_to_rgba(color).unwrap_or((255, 255, 255, 255));
-    let channel = |c: u8| c as f64 / 255.0;
-    CGColor::new_generic_rgb(
-        channel(r),
-        channel(g),
-        channel(b),
-        channel(a / DIM_ALPHA_DIVISOR),
-    )
-}
-
-impl MenuStyle {
-    /// The foreground colour to paint a span with.
-    ///
-    /// `dim` is passed in rather than stored in the theme, so it is built once
-    /// per string instead of once per span.
-    fn colors<'a>(
-        self,
-        theme: &'a GlyphlowTheme,
-        dim: &'a CFRetained<CGColor>,
-    ) -> &'a CFRetained<CGColor> {
-        match self {
-            Self::Key => &theme.menu_hl_color,
-            Self::Text => &theme.menu_text_hl_color,
-            Self::Header => &theme.menu_header_hl_color,
-            Self::Error => &theme.menu_error_hl_color,
-            Self::Dim => dim,
-        }
-    }
-}
-
-/// The text of a menu, plus the spans to draw in an accent colour.
-///
-/// A span is a range in UTF-16 code units, the unit `NSAttributedString` counts
-/// in, so a row carrying non-BMP glyphs styles the characters it means.
-pub struct MenuString {
-    pub text: String,
-    spans: Vec<(Range<usize>, MenuStyle)>,
-    /// UTF-16 length of `text`, the offset the next span starts at.
-    utf16_len: usize,
-}
-
-impl MenuString {
-    /// Append `text` in the menu's foreground colour.
-    pub fn push(&mut self, text: &str) -> &mut Self {
-        self.text.push_str(text);
-        self.utf16_len += text.encode_utf16().count();
-        self
-    }
-
-    /// Append `text` in `style`'s colour.
-    pub fn push_styled(&mut self, text: &str, style: MenuStyle) -> &mut Self {
-        let start = self.utf16_len;
-        self.push(text);
-        if self.utf16_len > start {
-            self.spans.push((start..self.utf16_len, style));
-        }
-        self
-    }
-
-    /// A message that is exactly `text`, in `style`.
-    pub fn styled(text: &str, style: MenuStyle) -> Self {
-        let mut msg = Self::from("");
-        msg.push_styled(text, style);
-        msg
-    }
-
-    /// Append a `(key) display` row on its own line, highlighting the key: padded
-    /// to `key_width`, with the `prefix_len` characters already typed dimmed.
-    pub fn push_key_map_entry(
-        &mut self,
-        key: &str,
-        display: &str,
-        prefix_len: usize,
-        key_width: usize,
-    ) -> &mut Self {
-        let padding = " ".repeat(key_width - key.chars().count());
-        let rest = key
-            .char_indices()
-            .nth(prefix_len)
-            .map_or(key.len(), |(byte, _)| byte);
-        self.push("\n")
-            .push(&padding)
-            .push_styled("(", MenuStyle::Dim)
-            .push_styled(&"_".repeat(prefix_len), MenuStyle::Dim)
-            .push_styled(&key[rest..], MenuStyle::Key)
-            .push_styled(")", MenuStyle::Dim)
-            .push(" ")
-            .push(display)
-    }
-}
-
-impl From<&str> for MenuString {
-    fn from(text: &str) -> Self {
-        let mut msg = Self {
-            text: String::new(),
-            spans: Vec::new(),
-            utf16_len: 0,
-        };
-        msg.push(text);
-        msg
-    }
-}
-
-/// For efficient incremental drawing
 struct Drawn {
     /// In UTF-16 units, as `NSAttributedString` counts them.
     spans: Vec<(Range<usize>, MenuStyle)>,
@@ -718,99 +597,6 @@ impl UIDrawer {
     }
 }
 
-/// The screens in AX coordinates (top-left origin).
-pub fn get_screen_frames(mtm: MainThreadMarker) -> Vec<Frame> {
-    let screens = NSScreen::screens(mtm);
-    if screens.len() > 1 && NSScreen::screensHaveSeparateSpaces(mtm) {
-        log::error!(
-            "Multiple screens with separate spaces is not supported.\nYou can turn it off in System Preferences -> Desktop & Dock -> Mission Control -> Displays have separate Spaces."
-        );
-    }
-
-    // NOTE: This app mainly works with AX coordinate system.
-    // NS frames converted.
-    let primary_height = screens
-        .firstObject()
-        .map(|s| s.frame().size.height)
-        .unwrap_or(0.0);
-
-    screens
-        .iter()
-        .map(|s| {
-            let f = s.frame();
-            Frame::new(
-                f.origin.x,
-                primary_height - (f.origin.y + f.size.height),
-                f.origin.x + f.size.width,
-                primary_height - f.origin.y,
-            )
-        })
-        .collect()
-}
-
-fn create_overlay_window(mtm: MainThreadMarker) -> Retained<NSWindow> {
-    unsafe {
-        // A large union frame
-        let frame = Frame::union_of_frames(
-            &NSScreen::screens(mtm)
-                .iter()
-                .map(|s| Frame::from_cgrect(&s.frame()))
-                .collect::<Vec<_>>(),
-        )
-        .to_cgrect();
-
-        let window = NSWindow::initWithContentRect_styleMask_backing_defer(
-            NSWindow::alloc(mtm),
-            frame,
-            NSWindowStyleMask::Borderless,
-            NSBackingStoreType::Buffered,
-            false,
-        );
-
-        window.setOpaque(false);
-        window.setBackgroundColor(Some(&NSColor::clearColor()));
-        window.setIgnoresMouseEvents(true);
-        window.setHasShadow(false);
-
-        window.setLevel(i32::MAX as isize);
-        // To work across different macOS native workspaces
-        window.setCollectionBehavior(
-            NSWindowCollectionBehavior::CanJoinAllSpaces
-                | NSWindowCollectionBehavior::Stationary
-                | NSWindowCollectionBehavior::IgnoresCycle,
-        );
-        window.makeKeyAndOrderFront(None);
-
-        window
-    }
-}
-
-trait GlyphlowDrawingLayer {
-    fn from_window(window: &Retained<NSWindow>) -> Option<Retained<CALayer>>;
-}
-
-impl GlyphlowDrawingLayer for CALayer {
-    fn from_window(window: &Retained<NSWindow>) -> Option<Retained<CALayer>> {
-        let content_view = window.contentView()?;
-        content_view.setWantsLayer(true);
-        let root_layer = content_view.layer()?;
-        Some(root_layer)
-    }
-}
-
-/// The vertical flip alone: AX y into layer y. A frame edge needs this without
-/// the horizontal shift.
-fn flip_y(y: f64, overlay_frame: &Frame) -> f64 {
-    overlay_frame.bottom_right.y - y
-}
-
-/// Screen coordinates (top-left origin) into layer coordinates (bottom-left):
-/// shift by the overlay origin, then flip the y axis. The overlay is the union of
-/// every screen frame, so its origin is not necessarily `(0, 0)`.
-pub fn calibrated_origin(x: f64, y: f64, overlay_frame: &Frame) -> NSPoint {
-    NSPoint::new(x - overlay_frame.top_left.x, flip_y(y, overlay_frame))
-}
-
 /// The ranges of `spans` to repaint, with the style to paint them in; `None`
 /// puts a range back to the string's foreground colour.
 ///
@@ -859,34 +645,6 @@ fn style_at(
         *cursor += 1;
     }
     spans.get(*cursor).filter(|s| s.0.start <= at).map(|s| s.1)
-}
-
-#[cfg(test)]
-mod calibrated_origin_tests {
-    use super::*;
-    use rstest::rstest;
-
-    /// The overlay is not always anchored at the origin, so both the shift and
-    /// the flip have to be exercised.
-    #[rstest]
-    // A single 1920x1080 display at the origin: the shift is the identity.
-    #[case::top_left_corner(0.0, 0.0, (0.0, 0.0, 1920.0, 1080.0), (0.0, 1080.0))]
-    #[case::bottom_right_corner(1920.0, 1080.0, (0.0, 0.0, 1920.0, 1080.0), (1920.0, 0.0))]
-    // A display left of the main one: the overlay origin is negative, so the
-    // horizontal shift is not the identity either.
-    #[case::overlay_offset_to_the_left(-1870.0, 200.0, (-1920.0, 0.0, 0.0, 1080.0), (50.0, 880.0))]
-    // An overlay taller than a single screen, e.g. stacked displays.
-    #[case::overlay_taller_than_one_screen(100.0, 200.0, (0.0, 0.0, 1920.0, 2160.0), (100.0, 1960.0))]
-    fn shifts_then_flips_into_layer_coordinates(
-        #[case] x: f64,
-        #[case] y: f64,
-        #[case] overlay: (f64, f64, f64, f64),
-        #[case] expected: (f64, f64),
-    ) {
-        let overlay = Frame::new(overlay.0, overlay.1, overlay.2, overlay.3);
-        let origin = calibrated_origin(x, y, &overlay);
-        assert_eq!((origin.x, origin.y), expected);
-    }
 }
 
 #[cfg(test)]
