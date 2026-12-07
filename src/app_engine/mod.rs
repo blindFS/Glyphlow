@@ -18,6 +18,7 @@ use grid::GridSession;
 use selection::{ClickModifiers, MultiSelectionState};
 
 mod drawing;
+mod editing;
 mod filtering;
 mod grid;
 mod interaction;

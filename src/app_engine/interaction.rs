@@ -1,6 +1,6 @@
 use super::AppEngine;
 use crate::{
-    AppSignal, Mode, ScrollAction, TextAction,
+    Mode, ScrollAction, TextAction,
     action::{
         WordPicker, get_dictionary_attributed_string, screen_shot, text_from_clipboard,
         text_to_clipboard,
@@ -13,7 +13,7 @@ use accessibility::{AXUIElement, AXUIElementActions, AXUIElementAttributes};
 use accessibility_sys::{
     kAXErrorAttributeUnsupported, kAXErrorCannotComplete, kAXFocusedAttribute,
 };
-use core_foundation::{base::TCFType, boolean::CFBoolean, number::CFNumber, string::CFString};
+use core_foundation::{base::TCFType, boolean::CFBoolean, number::CFNumber};
 use log::Level;
 use monio::{Button, Event, Key, ScrollDirection};
 use std::{thread::sleep, time::Duration};
@@ -235,26 +235,24 @@ impl AppEngine {
     /// something deactivating would tear down — the word picker or the
     /// dictionary view.
     pub(super) fn perform_text_action(&mut self, ta: TextAction) {
-        let Some(ElementOfInterest {
-            context: Some(text),
-            ..
-        }) = self.selected.as_ref()
-        else {
-            panic!("Internal Error: No selected text in the text action menu.");
-        };
+        let text = self
+            .selected
+            .as_ref()
+            .and_then(|eoi| eoi.context.clone())
+            .expect("Internal Error: No selected text in the text action menu.");
 
         let mut keep_drawing = true;
         // TODO:
         // 1. URL handling
         match ta {
             TextAction::Copy => {
-                text_to_clipboard(text);
+                text_to_clipboard(&text);
                 self.resume_or_notify_deactivate("Copied to clipboard.");
             }
             TextAction::Dictionary => {
                 log::trace!("Looking up `{text}` in Apple Dictionary.");
                 if let Some(attr_string) = get_dictionary_attributed_string(
-                    text,
+                    &text,
                     &self.config.dictionaries,
                     &self.config.theme,
                 ) {
@@ -269,7 +267,6 @@ impl AppEngine {
                 }
             }
             TextAction::Split => {
-                let text = text.to_string();
                 self.set_mode(Mode::WordPicking);
                 self.clear_cache();
                 let (w, h) = self.drawer.current_screen_frame.size();
@@ -295,7 +292,8 @@ impl AppEngine {
                 }
             }
             TextAction::Editor => {
-                if let Err(e) = self.open_editor(text) {
+                self.editing = self.selected.clone();
+                if let Err(e) = self.open_editor(&text) {
                     self.notify_then_deactivate(
                         &format!("Failed to open editor: {e}"),
                         Level::Error,
@@ -305,7 +303,7 @@ impl AppEngine {
                 }
             }
             TextAction::UserDefined(idx) => {
-                self.take_external_action(idx, &text.to_string());
+                self.take_external_action(idx, &text);
             }
         };
 
@@ -454,50 +452,6 @@ impl AppEngine {
         } else {
             self.notify_then_deactivate("Failed to take screenshot.", Level::Error);
         }
-    }
-
-    pub(super) fn update_editing_text(&mut self, new_text: String) {
-        if let Some(selected) = self.editing.as_ref()
-            && let Some(ele) = selected.element()
-            && let Err(e) = ele.set_value(CFString::new(&new_text).as_CFType())
-        {
-            log::warn!("Failed to set the text of focused element: {ele:?}\n Error: {e}");
-            self.editing = None;
-        }
-    }
-
-    /// Write `text` to the temp file and launch the editor on it.
-    ///
-    /// `{glyphlow_temp_file}` in the configured args is replaced with that path.
-    pub(super) fn open_editor(&self, text: &str) -> Result<(), Box<dyn std::error::Error>> {
-        let editor = self
-            .config
-            .editor
-            .as_ref()
-            .expect("Internal Error: No editor set.");
-
-        let _ = std::fs::write(&self.temp_file, text);
-        let temp_fp = self
-            .temp_file
-            .to_str()
-            .unwrap_or_else(|| panic!("Failed to get temp file path for {:?}.", self.temp_file));
-
-        let args = editor
-            .args
-            .iter()
-            .map(|arg| arg.replace("{glyphlow_temp_file}", temp_fp));
-        let mut child = std::process::Command::new(&editor.command)
-            .args(args)
-            .spawn()?;
-
-        let sender = self.signal_sender.clone();
-        std::thread::spawn(move || {
-            if let Err(e) = child.wait() {
-                log::error!("Editor failed to run: {e}");
-            }
-            let _ = sender.blocking_send(AppSignal::DeActivate);
-        });
-        Ok(())
     }
 
     /// Run a user-defined text action.
