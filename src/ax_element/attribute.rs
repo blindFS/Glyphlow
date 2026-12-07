@@ -474,6 +474,35 @@ impl SetAttribute for AXUIElement {
     }
 }
 
+/// Either ranged primitive can acknowledge a write without editing anything.
+#[derive(Clone, Copy)]
+pub(crate) enum TextChannel {
+    SelectedText,
+    ReplaceRange,
+}
+
+impl TextChannel {
+    pub(crate) fn other(self) -> Self {
+        match self {
+            Self::SelectedText => Self::ReplaceRange,
+            Self::ReplaceRange => Self::SelectedText,
+        }
+    }
+
+    /// Apply one edit through this channel; the app may still ignore it.
+    pub(crate) fn write(self, ele: &AXUIElement, location: isize, length: isize, text: &str) {
+        match self {
+            Self::SelectedText => {
+                ele.set_selected_range(location, length);
+                ele.set_selected_text(text);
+            }
+            Self::ReplaceRange => {
+                ele.replace_text_in_range(location, length, text);
+            }
+        }
+    }
+}
+
 /// Reads a C struct out of an `AXValue`, or `None` when the cast fails.
 fn cftype_to_rust_type<T: Default>(cf_type: CFTypeRef, value_type: u32) -> Option<T> {
     if cf_type.is_null() {
