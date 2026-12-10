@@ -124,10 +124,16 @@ pub(crate) fn get_dictionary_attributed_string(
 ///
 /// `U+2003 EM SPACE` is one em wide by definition, so it scales with whatever
 /// font the entry ends up in and is drawn like any other glyph.
-const INDENT: &str = "\u{2003}";
+const INDENT: char = '\u{2003}';
 
-/// The same character as a UTF-16 unit, for scanning the imported text.
-const EM_SPACE: u16 = 0x2003;
+/// `INDENT` as it is written into the HTML: a numeric reference, so that the
+/// importer resolves it whatever charset the record declares. Written raw, the
+/// three UTF-8 bytes of `U+2003` come back as `â€ƒ` from a record that does not
+/// say it is UTF-8, and that garbage survives into the entry.
+const INDENT_ENTITY: &str = "&#8195;";
+
+/// `INDENT` as a UTF-16 unit, for scanning the imported text.
+const INDENT_UNIT: u16 = INDENT as u16;
 
 /// The block state of one open element, as far as indentation is concerned.
 #[derive(Clone, Copy, Default)]
@@ -142,6 +148,15 @@ struct LevelBlock {
     margin: usize,
 }
 
+/// The line the next text node would open, if it opens one.
+#[derive(Clone, Copy)]
+struct Pending {
+    /// A candidate has been seen and no text has followed it yet.
+    open: bool,
+    /// That line hangs one level to the left, like a sense number does.
+    hangs: bool,
+}
+
 /// Write the entry's indentation into its text, one em space per level.
 ///
 /// The dictionaries ask for structure with CSS: `span.x_xd0` and
@@ -153,16 +168,18 @@ struct LevelBlock {
 fn indent_html(html: &str) -> String {
     let mut out = String::with_capacity(html.len() + 512);
     let mut stack: Vec<LevelBlock> = Vec::new();
-    let mut pending = true;
-    let mut pending_hangs = false;
+    let mut pending = Pending {
+        open: true,
+        hangs: false,
+    };
     let mut rest = html;
 
     loop {
         let Some(lt) = rest.find('<') else {
-            emit_text(&mut out, rest, &stack, &mut pending, pending_hangs);
+            emit_text(&mut out, rest, &stack, &mut pending);
             return out;
         };
-        emit_text(&mut out, &rest[..lt], &stack, &mut pending, pending_hangs);
+        emit_text(&mut out, &rest[..lt], &stack, &mut pending);
 
         let tail = &rest[lt..];
         let Some(gt) = tail.find('>') else {
@@ -174,7 +191,8 @@ fn indent_html(html: &str) -> String {
         out.push_str(tag);
 
         let name = tag_name(tag);
-        if !tag.starts_with("</") && (name == "style" || name == "script") {
+        let closing = tag.starts_with("</");
+        if !closing && (is_tag(name, "style") || is_tag(name, "script")) {
             // Copied verbatim: a stylesheet is full of `>` selectors, and its
             // text must not be indented.
             let close = format!("</{name}");
@@ -186,19 +204,28 @@ fn indent_html(html: &str) -> String {
             continue;
         }
 
-        if tag.starts_with("</") {
-            if name != "span" && name != "p" && name != "div" {
-                continue;
+        if closing {
+            if is_container(name) {
+                stack.pop();
             }
-            stack.pop();
             continue;
         }
 
-        if name == "br" {
-            pending = true;
+        if is_tag(name, "br") {
+            // A `<br>` opens a plain line: it takes the enclosing margin but
+            // does not hang, so `pending` must not inherit the one before it.
+            pending = Pending {
+                open: true,
+                hangs: false,
+            };
             continue;
         }
-        if name != "span" && name != "p" && name != "div" {
+        if !is_container(name) {
+            continue;
+        }
+        if tag.ends_with("/>") {
+            // Self-closing: there is nothing inside to indent, and pushing it
+            // would leave the stack waiting for a close tag that never comes.
             continue;
         }
 
@@ -206,30 +233,29 @@ fn indent_html(html: &str) -> String {
         // Every element that could start a line is a candidate. Whether it
         // really does is the importer's decision, so `strip_stray_indents`
         // removes the ones that did not.
-        if levels.block || levels.margin > 0 || name != "span" {
-            pending = true;
-            // An `x_xd0` pulls its own header back out to the margin.
-            pending_hangs = levels.x_xd0;
+        if levels.block || levels.margin > 0 || !is_tag(name, "span") {
+            pending = Pending {
+                open: true,
+                hangs: levels.x_xd0,
+            };
         }
         stack.push(levels);
     }
 }
 
 /// Copy `text` through, opening a line with its indentation if it starts one.
-fn emit_text(out: &mut String, text: &str, stack: &[LevelBlock], pending: &mut bool, hangs: bool) {
+fn emit_text(out: &mut String, text: &str, stack: &[LevelBlock], pending: &mut Pending) {
     if text.trim().is_empty() {
         out.push_str(text);
         return;
     }
-    if *pending {
+    if pending.open {
         let mut level: usize = stack.iter().map(|open| open.margin).sum();
-        if hangs || stack.last().is_some_and(|open| open.sn) {
+        if pending.hangs || stack.last().is_some_and(|open| open.sn) {
             level = level.saturating_sub(1);
         }
-        for _ in 0..level {
-            out.push_str(INDENT);
-        }
-        *pending = false;
+        out.extend(std::iter::repeat_n(INDENT_ENTITY, level));
+        pending.open = false;
     }
     out.push_str(text);
 }
@@ -242,62 +268,76 @@ fn emit_text(out: &mut String, text: &str, stack: &[LevelBlock], pending: &mut b
 /// only the leading run of each paragraph is kept. No dictionary's text
 /// contains `U+2003` of its own, so every one of them came from `indent_html`.
 fn strip_stray_indents(text: &NSMutableAttributedString) {
-    let string = text.string().to_string();
-    let units: Vec<u16> = string.encode_utf16().collect();
+    // UTF-16, because that is what `NSRange` counts in.
+    let units: Vec<u16> = text.string().to_string().encode_utf16().collect();
     let mut stray: Vec<(usize, usize)> = Vec::new();
-    let mut at_line_start = true;
-    let mut kept = false;
+    let mut leading = true;
     let mut i = 0;
 
     while i < units.len() {
         match units[i] {
-            EM_SPACE => {
+            INDENT_UNIT => {
                 let start = i;
-                while i < units.len() && units[i] == EM_SPACE {
+                while i < units.len() && units[i] == INDENT_UNIT {
                     i += 1;
                 }
-                if at_line_start && !kept {
-                    kept = true;
+                // Keeping a run ends the leading position, so a second run on
+                // the same line is stray even when only spaces separate them.
+                if leading {
+                    leading = false;
                 } else {
                     stray.push((start, i - start));
                 }
             }
-            // A paragraph break, and the whitespace that does not end the
-            // leading position of the one being read.
+            // A paragraph break: the next run may be a line's indentation.
             0x000A => {
-                at_line_start = true;
-                kept = false;
+                leading = true;
                 i += 1;
             }
+            // Space and tab, which do not end the leading position.
             0x0020 | 0x0009 => i += 1,
             _ => {
-                at_line_start = false;
+                leading = false;
                 i += 1;
             }
         }
     }
 
+    // Back to front, so that deleting one range cannot move the next.
     for (start, len) in stray.into_iter().rev() {
         text.deleteCharactersInRange(NSRange::new(start, len));
     }
 }
 
-/// The element name of `tag`, lowercased, without the closing slash.
-fn tag_name(tag: &str) -> String {
-    tag.trim_start_matches('<')
-        .trim_start_matches('/')
+/// The element name of `tag`, without the closing slash or any attributes.
+fn tag_name(tag: &str) -> &str {
+    tag.trim_start_matches(['<', '/'])
         .split(|c: char| c.is_whitespace() || c == '>' || c == '/')
         .next()
         .unwrap_or_default()
-        .to_ascii_lowercase()
+}
+
+/// Whether `name` is `want`, ignoring case the way HTML does.
+fn is_tag(name: &str, want: &str) -> bool {
+    name.eq_ignore_ascii_case(want)
+}
+
+/// Whether `name` is an element whose margin and block-ness we track.
+fn is_container(name: &str) -> bool {
+    ["span", "p", "div"].iter().any(|want| is_tag(name, want))
 }
 
 /// The value of `tag`'s `class` attribute, if it has one.
 fn tag_class(tag: &str) -> Option<&str> {
-    let start = tag.find("class=")? + "class=".len();
-    let rest = tag[start..].strip_prefix(['"', '\''])?;
-    let quote = tag.as_bytes()[start] as char;
-    Some(&rest[..rest.find(quote)?])
+    let (head, rest) = tag.split_once("class=")?;
+    // Attributes are whitespace-separated, so this cannot match the tail of
+    // e.g. `data-class=`.
+    if !head.ends_with(|c: char| c.is_whitespace()) {
+        return None;
+    }
+    let quote = rest.chars().next().filter(|c| *c == '"' || *c == '\'')?;
+    let value = &rest[1..];
+    Some(&value[..value.find(quote)?])
 }
 
 /// What one element contributes to the indentation of the text inside it.
@@ -311,20 +351,21 @@ fn tag_class(tag: &str) -> Option<&str> {
 /// every stylesheet.
 fn class_levels(class: &str) -> LevelBlock {
     let mut levels = LevelBlock::default();
-    let mut sense_number = false;
-    let mut indented_block = false;
-    let mut base = 0;
+    let mut has_sn = false;
     for token in class.split_whitespace() {
-        sense_number |= token == "sn";
-        indented_block |= token == "hasSn";
+        levels.sn |= token == "sn";
         levels.x_xd0 |= token == "x_xd0";
-        if matches!(token, "x_xd0" | "x_xo1" | "x_xo2") {
-            base = 1;
-        }
         levels.block |= is_block_token(token);
+        if matches!(token, "x_xd0" | "x_xo1" | "x_xo2") {
+            levels.margin = levels.margin.max(1);
+        }
+        has_sn |= token == "hasSn";
     }
-    levels.sn = sense_number;
-    levels.margin = base + usize::from(indented_block && !levels.x_xd0);
+    // `x_xd0.hasSn`'s `2em` rule is commented out, so only the other `hasSn`
+    // blocks add their second level.
+    if has_sn && !levels.x_xd0 {
+        levels.margin += 1;
+    }
     levels
 }
 
@@ -349,16 +390,15 @@ pub(crate) fn html_to_attributed_string(
     css: Option<&str>,
 ) -> Option<Retained<NSMutableAttributedString>> {
     let indented = indent_html(html);
-    let processed_html = if let Some(css) = css {
-        &format!(
+    let processed_html = match css {
+        Some(css) => format!(
             "<html><meta charset=\"utf-8\" /><body>{}{}</body></html>",
             css, indented
-        )
-    } else {
-        &indented
+        ),
+        None => indented,
     };
 
-    let ns_html = NSString::from_str(processed_html);
+    let ns_html = NSString::from_str(&processed_html);
     let data = ns_html.dataUsingEncoding(NSUTF8StringEncoding)?;
 
     unsafe {
@@ -465,12 +505,44 @@ span.x_xo3 { display: block; margin-left: 0em; }
 </span></span></body></html>
     "#;
 
+    /// A block whose text is broken by a `<br>`, so that the second half is a
+    /// continuation line inside the block's margin rather than a hanging one.
+    const BROKEN_LINE_HTML: &str = r#"
+<html><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
+<style>
+span.x_xd0 { display: block; margin-left: 1.0em; }
+</style></head><body>
+<span class="gramb x_xd0"><span class="ps">noun </span>first line<br>second line
+</span></body></html>
+    "#;
+
+    /// An empty `x_xd1.hasSn` block, closed on itself.
+    const SELF_CLOSING_HTML: &str = r#"
+<html><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
+<style>
+span.x_xd1 { display: block; margin-left: 0em; }
+span.x_xd1.hasSn { display: block; margin-left: 1.0em; }
+</style></head><body>
+<span class="semb x_xd1 hasSn"/><span class="trg x_xd1">flush</span>
+</body></html>
+    "#;
+
+    /// A record with no `charset` anywhere, as an older dictionary's may be.
+    const NO_CHARSET_HTML: &str = r#"
+<html><head><style>
+span.x_xd1 { display: block; margin-left: 0em; }
+span.x_xd1.hasSn { display: block; margin-left: 1.0em; }
+</style></head><body>
+<span class="hw">head</span><span class="trg x_xd1 hasSn">indented</span>
+</body></html>
+    "#;
+
     /// Each line of `text`, as its indent in levels and its content.
     fn indented_lines(text: &str) -> Vec<(usize, String)> {
         text.split('\n')
             .filter(|line| !line.trim().is_empty())
             .map(|line| {
-                let lead = line.chars().take_while(|c| *c == '\u{2003}').count();
+                let lead = line.chars().take_while(|c| *c == INDENT).count();
                 (lead, line.trim_start_matches(INDENT).to_string())
             })
             .collect()
@@ -531,6 +603,49 @@ span.x_xo3 { display: block; margin-left: 0em; }
         assert!(
             !text.contains(INDENT),
             "a single-paragraph entry should carry no indentation: {text:?}"
+        );
+    }
+
+    #[test]
+    fn test_break_keeps_the_enclosing_margin() {
+        // A `<br>` starts a plain continuation line, so it must not inherit the
+        // hang that the enclosing `x_xd0` gave to the line before it.
+        let attr = html_to_attributed_string(BROKEN_LINE_HTML, None).unwrap();
+        let text = attr.string().to_string();
+        let levels: Vec<usize> = indented_lines(&text)
+            .iter()
+            .map(|(lead, _)| *lead)
+            .collect();
+        assert_eq!(
+            levels,
+            vec![0, 1],
+            "the first line hangs to the margin, the wrapped one sits in it: {text:?}"
+        );
+    }
+
+    #[test]
+    fn test_self_closing_block_adds_no_level() {
+        // An empty `hasSn` block contributes no margin: if it stayed on the
+        // stack, everything after it would be one level too deep.
+        let indented = indent_html(SELF_CLOSING_HTML);
+        assert_eq!(
+            indented.matches(INDENT_ENTITY).count(),
+            0,
+            "no line of this entry is indented: {indented:?}"
+        );
+    }
+
+    #[test]
+    fn test_indent_survives_without_a_charset_declaration() {
+        // The indent goes in as a numeric reference, so a record that never
+        // says it is UTF-8 still imports a real `U+2003` rather than the three
+        // characters its UTF-8 bytes spell in Latin-1.
+        let attr = html_to_attributed_string(NO_CHARSET_HTML, None).unwrap();
+        let text = attr.string().to_string();
+        assert_eq!(
+            indented_lines(&text),
+            vec![(0, "head".to_string()), (1, "indented".to_string())],
+            "the second line should be one em space in: {text:?}"
         );
     }
 
