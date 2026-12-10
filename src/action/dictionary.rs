@@ -1,4 +1,7 @@
-use crate::{config::GlyphlowTheme, util::apply_line_spacing};
+use crate::{
+    config::{GlyphlowTheme, cgcolor_to_rgba},
+    util::apply_line_spacing,
+};
 use core_foundation::{
     array::{CFArray, CFArrayGetCount, CFArrayGetValueAtIndex, CFArrayRef},
     base::{CFTypeRef, TCFType},
@@ -10,9 +13,11 @@ use objc2::{
     runtime::AnyObject,
 };
 use objc2_app_kit::{
-    NSDocumentTypeDocumentAttribute, NSForegroundColorAttributeName, NSHTMLTextDocumentType,
+    NSDocumentTypeDocumentAttribute, NSHTMLTextDocumentType,
     NSMutableAttributedStringDocumentFormats,
 };
+use objc2_core_foundation::CFRetained;
+use objc2_core_graphics::CGColor;
 use objc2_foundation::{
     NSDictionary, NSMutableAttributedString, NSRange, NSString, NSUTF8StringEncoding,
 };
@@ -104,13 +109,10 @@ pub(crate) fn get_dictionary_attributed_string(
                 let html_ptr = DCSRecordCopyData(first_record, 2);
                 if !html_ptr.is_null() {
                     let html = CFString::wrap_under_create_rule(html_ptr);
-                    if let Some(attr_string) = html_to_attributed_string(&html.to_string(), None) {
-                        let full_range = NSRange::new(0, attr_string.length());
-                        attr_string.addAttribute_value_range(
-                            NSForegroundColorAttributeName,
-                            theme.menu_fg_color.as_ref(),
-                            full_range,
-                        );
+                    let css = entry_css(theme);
+                    if let Some(attr_string) =
+                        html_to_attributed_string(&html.to_string(), Some(&css))
+                    {
                         return Some(attr_string);
                     }
                 }
@@ -383,8 +385,67 @@ fn is_block_token(token: &str) -> bool {
     rest.starts_with(|c: char| c.is_ascii_digit())
 }
 
-/// Converts an HTML string into an NSMutableAttributedString, applying bold/italic
-/// styles to specific classes via CSS injection.
+/// The stylesheet that colours the entry, on top of the record's own.
+///
+/// The record's markup already says what each part is — `hw` is the headword,
+/// `df` and `trans` the meaning, `pos` and `ps` the part of speech — so the
+/// colours go on those classes. Colouring after the import instead would mean
+/// finding the ranges again, and by then the classes are gone.
+///
+/// Both kinds of rule need the `!important`. The records ship around 45 KB of
+/// their own CSS, specific enough to beat a plain class rule, and the universal
+/// rule is what keeps the entry to one colour: WebKit leaves text that no rule
+/// reaches as `CanvasText`, which is black and would vanish on the overlay's
+/// dark background.
+fn entry_css(theme: &GlyphlowTheme) -> String {
+    format!(
+        "<style>\nbody, body * {{ color: {} !important; }}\n{}{}{}{}</style>",
+        hex(&theme.menu_fg_color),
+        accent_rule(&["span.hw"], &theme.menu_header_hl_color),
+        accent_rule(&["span.df", "span.trans"], &theme.menu_text_hl_color),
+        accent_rule(&["span.pos", "span.ps"], &theme.menu_error_hl_color),
+        // An example's own translation is a `trans` too, and is not what the
+        // entry is saying. Naming both ancestors outranks the rule above on
+        // specificity, rather than on document order.
+        accent_rule(
+            &[
+                "span.exg span.trans",
+                "span.eg span.trans",
+                "span.ex span.trans"
+            ],
+            &theme.menu_fg_color
+        ),
+    )
+}
+
+/// One rule painting everything matching `selectors`, and everything nested in
+/// it, in `color`.
+///
+/// The nested half is what actually reaches the text. The records keep a part's
+/// text in a leaf of its own — a part of speech is `posg > pos > gp.tg_pos` —
+/// and a rule that matched only the wrapper would lose to the base rule, which
+/// matches that leaf directly and would otherwise paint it `fg`.
+fn accent_rule(selectors: &[&str], color: &CFRetained<CGColor>) -> String {
+    let color = hex(color);
+    let mut all = Vec::with_capacity(selectors.len() * 2);
+    for selector in selectors {
+        all.push(format!("body {selector}"));
+        all.push(format!("body {selector} *"));
+    }
+    format!("{} {{ color: {color} !important; }}\n", all.join(", "))
+}
+
+/// `color` as `#rrggbb`, the form a stylesheet wants it in.
+fn hex(color: &CFRetained<CGColor>) -> String {
+    let (r, g, b, _) = cgcolor_to_rgba(color).unwrap_or((255, 255, 255, 255));
+    format!("#{r:02x}{g:02x}{b:02x}")
+}
+
+/// Converts an HTML string into an NSMutableAttributedString.
+///
+/// `css` is a stylesheet of the caller's own. It goes in ahead of the document,
+/// which still applies its own rules on top of it, so a caller that has to win
+/// against them has to say `!important`.
 pub(crate) fn html_to_attributed_string(
     html: &str,
     css: Option<&str>,
@@ -421,6 +482,7 @@ pub(crate) fn html_to_attributed_string(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use objc2_app_kit::{NSColor, NSForegroundColorAttributeName};
 
     const DICTIONARY_HTML: &str = r#"
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -459,7 +521,7 @@ span.x_xd2 { display: block; margin-left: 0em; }
 span.x_xd2.hasSn { display: block; margin-left: 1.0em; }
 span.x_xd3 { display: block; margin-left: 0em; }
 </style></head><body>
-<span class="hwg x_xh0"><span class="hw">new </span></span><span class="se1 x_xd0"><span class="posg x_xdh">adjective</span>
+<span class="hwg x_xh0"><span class="hw">new </span></span><span class="se1 x_xd0"><span class="posg x_xdh"><span class="pos">adjective</span></span>
 <span class="msDict x_xd1 hasSn"><span class="x_xdh"><span class="sn">① </span><span class="ex">recently made</span></span>
 <span class="trg x_xd2"><span class="trans">新的</span></span>
 <span class="eg x_xd2 hasSn"><span class="x_xdh"><span class="sn">▸ </span><span class="ex">a new car</span></span>
@@ -534,6 +596,16 @@ span.x_xd1 { display: block; margin-left: 0em; }
 span.x_xd1.hasSn { display: block; margin-left: 1.0em; }
 </style></head><body>
 <span class="hw">head</span><span class="trg x_xd1 hasSn">indented</span>
+</body></html>
+    "#;
+
+    /// An example group as the bilingual dictionaries mark it: `eg` rather than
+    /// `exg`, with the translation a sibling of the example.
+    const EXAMPLE_HTML: &str = r#"
+<html><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8" /></head><body>
+<span class="hw">notebook </span><span class="trg x_xdt"><span class="trans">筆記本</span></span>
+<span class="eg x_xd3 hasSn"><span class="x_xdh"><span class="sn">▸ </span><span class="ex">a new notebook</span></span>
+<span class="trg x_xd4"><span class="trans">一本新筆記本</span></span></span>
 </body></html>
     "#;
 
@@ -647,6 +719,114 @@ span.x_xd1.hasSn { display: block; margin-left: 1.0em; }
             vec![(0, "head".to_string()), (1, "indented".to_string())],
             "the second line should be one em space in: {text:?}"
         );
+    }
+
+    /// `color` as the sRGB `NSColor` the importer will hand back for its hex.
+    ///
+    /// Comparing against the theme's own `CGColor` would fail: that one is
+    /// generic RGB, and `NSColor` equality does not convert between spaces.
+    fn ns(color: &CFRetained<CGColor>) -> Retained<AnyObject> {
+        let (r, g, b, _) = cgcolor_to_rgba(color).expect("a valid colour");
+        let channel = |c: u8| c as f64 / 255.0;
+        Retained::into_super(Retained::into_super(
+            NSColor::colorWithSRGBRed_green_blue_alpha(channel(r), channel(g), channel(b), 1.0),
+        ))
+    }
+
+    fn same(a: &AnyObject, b: &AnyObject) -> bool {
+        unsafe { objc2::msg_send![a, isEqual: b] }
+    }
+
+    /// The colour of the first `needle` in `attr`.
+    fn colour_at(
+        attr: &NSMutableAttributedString,
+        text: &str,
+        needle: &str,
+    ) -> Retained<AnyObject> {
+        let byte = text.find(needle).expect("the sample should contain it");
+        // `attribute_atIndex` counts UTF-16 units, and an indent is three bytes
+        // wide, so the byte offset is not the one it wants.
+        let at = text[..byte].encode_utf16().count();
+        let mut range = NSRange::new(0, 0);
+        unsafe {
+            attr.attribute_atIndex_effectiveRange(NSForegroundColorAttributeName, at, &mut range)
+        }
+        .expect("every character should be coloured")
+    }
+
+    #[test]
+    fn test_entry_css_paints_the_key_classes() {
+        let theme = GlyphlowTheme::default();
+        let attr = html_to_attributed_string(INDENTED_HTML, Some(&entry_css(&theme))).unwrap();
+        let text = attr.string().to_string();
+
+        assert!(
+            same(
+                &colour_at(&attr, &text, "new"),
+                &ns(&theme.menu_header_hl_color)
+            ),
+            "the headword takes the header colour: {text:?}"
+        );
+        assert!(
+            same(
+                &colour_at(&attr, &text, "新的"),
+                &ns(&theme.menu_text_hl_color)
+            ),
+            "the meaning takes the text colour: {text:?}"
+        );
+        assert!(
+            same(
+                &colour_at(&attr, &text, "adjective"),
+                &ns(&theme.menu_error_hl_color)
+            ),
+            "the part of speech takes the label colour: {text:?}"
+        );
+    }
+
+    #[test]
+    fn test_example_translation_is_not_painted_as_the_meaning() {
+        // Both translations are `span.trans`; only the sense's is the entry's
+        // meaning, and the example's own has to stay in the base colour.
+        let theme = GlyphlowTheme::default();
+        for (html, sense, example) in [
+            (DICTIONARY_HTML, "笔记本", "一台笔记本电脑"),
+            (EXAMPLE_HTML, "筆記本", "一本新筆記本"),
+        ] {
+            let attr = html_to_attributed_string(html, Some(&entry_css(&theme))).unwrap();
+            let text = attr.string().to_string();
+            assert!(
+                same(
+                    &colour_at(&attr, &text, sense),
+                    &ns(&theme.menu_text_hl_color)
+                ),
+                "the sense's translation takes the meaning colour: {text:?}"
+            );
+            assert!(
+                same(&colour_at(&attr, &text, example), &ns(&theme.menu_fg_color)),
+                "the example's translation stays at the base colour: {text:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_every_character_is_coloured() {
+        // Nothing may be left to WebKit's own black, which the dark overlay
+        // would swallow. The universal rule in `entry_css` is what prevents it.
+        let theme = GlyphlowTheme::default();
+        let attr = html_to_attributed_string(INDENTED_HTML, Some(&entry_css(&theme))).unwrap();
+        let mut at = 0;
+        while at < attr.length() {
+            let mut range = NSRange::new(0, 0);
+            let colour = unsafe {
+                attr.attribute_atIndex_effectiveRange(
+                    NSForegroundColorAttributeName,
+                    at,
+                    &mut range,
+                )
+            };
+            assert!(colour.is_some(), "no colour at {at}");
+            at += range.length.max(1);
+        }
     }
 
     #[test]
