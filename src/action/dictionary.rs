@@ -401,13 +401,13 @@ fn entry_css(theme: &GlyphlowTheme) -> String {
     format!(
         "<style>\nbody, body * {{ color: {} !important; }}\n{}{}{}{}</style>",
         hex(&theme.menu_fg_color),
-        accent_rule(&["span.hw"], &theme.menu_header_hl_color),
-        accent_rule(&["span.df", "span.trans"], &theme.menu_text_hl_color),
-        accent_rule(&["span.pos", "span.ps"], &theme.menu_error_hl_color),
+        color_rule(&["span.hw"], &theme.menu_header_hl_color),
+        color_rule(&["span.df", "span.trans"], &theme.menu_text_hl_color),
+        color_rule(&["span.pos", "span.ps"], &theme.menu_error_hl_color),
         // An example's own translation is a `trans` too, and is not what the
         // entry is saying. Naming both ancestors outranks the rule above on
         // specificity, rather than on document order.
-        accent_rule(
+        color_rule(
             &[
                 "span.exg span.trans",
                 "span.eg span.trans",
@@ -425,7 +425,7 @@ fn entry_css(theme: &GlyphlowTheme) -> String {
 /// text in a leaf of its own — a part of speech is `posg > pos > gp.tg_pos` —
 /// and a rule that matched only the wrapper would lose to the base rule, which
 /// matches that leaf directly and would otherwise paint it `fg`.
-fn accent_rule(selectors: &[&str], color: &CFRetained<CGColor>) -> String {
+fn color_rule(selectors: &[&str], color: &CFRetained<CGColor>) -> String {
     let color = hex(color);
     let mut all = Vec::with_capacity(selectors.len() * 2);
     for selector in selectors {
@@ -479,6 +479,7 @@ pub(crate) fn html_to_attributed_string(
         Some(attr_str)
     }
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
