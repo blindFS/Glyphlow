@@ -122,16 +122,11 @@ pub(crate) fn get_dictionary_attributed_string(
     })
 }
 
-/// One level of indentation, as a character rather than a paragraph style.
-///
-/// `U+2003 EM SPACE` is one em wide by definition, so it scales with whatever
-/// font the entry ends up in and is drawn like any other glyph.
+/// One level of indentation: `U+2003 EM SPACE`, one em wide by definition.
 const INDENT: char = '\u{2003}';
 
-/// `INDENT` as it is written into the HTML: a numeric reference, so that the
-/// importer resolves it whatever charset the record declares. Written raw, the
-/// three UTF-8 bytes of `U+2003` come back as `â€ƒ` from a record that does not
-/// say it is UTF-8, and that garbage survives into the entry.
+/// `INDENT` as a numeric reference, so a record that never declares UTF-8 still
+/// imports it; written raw, its bytes come back as `â€ƒ`.
 const INDENT_ENTITY: &str = "&#8195;";
 
 /// `INDENT` as a UTF-16 unit, for scanning the imported text.
@@ -144,7 +139,7 @@ struct LevelBlock {
     block: bool,
     /// Is a sense number, which hangs one level to the left.
     sn: bool,
-    /// Is the `x_xd0` block, whose header carries `margin-left: -0.8em`.
+    /// Is the `x_xd0` block, whose header hangs one level out.
     x_xd0: bool,
     /// Levels of left margin this element adds to everything inside it.
     margin: usize,
@@ -160,13 +155,6 @@ struct Pending {
 }
 
 /// Write the entry's indentation into its text, one em space per level.
-///
-/// The dictionaries ask for structure with CSS: `span.x_xd0` and
-/// `span.x_xdN.hasSn` carry `margin-left: 1em`, and a sense number pulls itself
-/// back out with `margin-left: -1em`. The WebKit importer used to read HTML
-/// drops all of that, so the structure goes into the text instead, where no
-/// renderer can lose it. The cost is that a line which wraps is indented only
-/// on its first line.
 fn indent_html(html: &str) -> String {
     let mut out = String::with_capacity(html.len() + 512);
     let mut stack: Vec<LevelBlock> = Vec::new();
@@ -263,12 +251,6 @@ fn emit_text(out: &mut String, text: &str, stack: &[LevelBlock], pending: &mut P
 }
 
 /// Drop the indentations that did not end up at the start of a line.
-///
-/// Whether a candidate starts a line is the importer's decision, not ours: the
-/// same `x_xd0` breaks onto a new paragraph in one dictionary and stays on the
-/// headword's line in another. So every candidate is indented, and afterwards
-/// only the leading run of each paragraph is kept. No dictionary's text
-/// contains `U+2003` of its own, so every one of them came from `indent_html`.
 fn strip_stray_indents(text: &NSMutableAttributedString) {
     // UTF-16, because that is what `NSRange` counts in.
     let units: Vec<u16> = text.string().to_string().encode_utf16().collect();
@@ -343,14 +325,6 @@ fn tag_class(tag: &str) -> Option<&str> {
 }
 
 /// What one element contributes to the indentation of the text inside it.
-///
-/// The margins are the ones every installed dictionary's stylesheet agrees on:
-/// `x_xd0`, `x_xo1` and `x_xo2` carry `margin-left: 1em`, and a `hasSn` block
-/// adds one more (`span.x_xo2.hasSn` is `2em`, which is how a numbered
-/// phrasal-verb sense outdents its headword). Everything else — `x_xo0`,
-/// `x_xd1` to `x_xd6`, the `*sub` blocks — is flush unless it is also `hasSn`.
-/// `x_xd0.hasSn` is the exception, because its `2em` rule is commented out in
-/// every stylesheet.
 fn class_levels(class: &str) -> LevelBlock {
     let mut levels = LevelBlock::default();
     let mut has_sn = false;
@@ -372,9 +346,6 @@ fn class_levels(class: &str) -> LevelBlock {
 }
 
 /// Whether `token` names one of the `display: block` level blocks.
-///
-/// `x_xd1`, `x_xo3`, `x_xd2sub` and friends start a line; the `x_xdh` headers
-/// do not, whatever the stylesheet says for one dictionary or another.
 fn is_block_token(token: &str) -> bool {
     let Some(rest) = token
         .strip_prefix("x_xd")
@@ -386,17 +357,6 @@ fn is_block_token(token: &str) -> bool {
 }
 
 /// The stylesheet that colours the entry, on top of the record's own.
-///
-/// The record's markup already says what each part is — `hw` is the headword,
-/// `df` and `trans` the meaning, `pos` and `ps` the part of speech — so the
-/// colours go on those classes. Colouring after the import instead would mean
-/// finding the ranges again, and by then the classes are gone.
-///
-/// Both kinds of rule need the `!important`. The records ship around 45 KB of
-/// their own CSS, specific enough to beat a plain class rule, and the universal
-/// rule is what keeps the entry to one colour: WebKit leaves text that no rule
-/// reaches as `CanvasText`, which is black and would vanish on the overlay's
-/// dark background.
 fn entry_css(theme: &GlyphlowTheme) -> String {
     format!(
         "<style>\nbody, body * {{ color: {} !important; }}\n{}{}{}{}</style>",
@@ -418,13 +378,10 @@ fn entry_css(theme: &GlyphlowTheme) -> String {
     )
 }
 
-/// One rule painting everything matching `selectors`, and everything nested in
-/// it, in `color`.
+/// One rule painting `selectors` and everything inside them, in `color`.
 ///
-/// The nested half is what actually reaches the text. The records keep a part's
-/// text in a leaf of its own — a part of speech is `posg > pos > gp.tg_pos` —
-/// and a rule that matched only the wrapper would lose to the base rule, which
-/// matches that leaf directly and would otherwise paint it `fg`.
+/// The descendants are the point: the text sits in a leaf (`posg > pos >
+/// gp.tg_pos`) that the base rule would otherwise match directly.
 fn color_rule(selectors: &[&str], color: &CFRetained<CGColor>) -> String {
     let color = hex(color);
     let mut all = Vec::with_capacity(selectors.len() * 2);
@@ -443,9 +400,8 @@ fn hex(color: &CFRetained<CGColor>) -> String {
 
 /// Converts an HTML string into an NSMutableAttributedString.
 ///
-/// `css` is a stylesheet of the caller's own. It goes in ahead of the document,
-/// which still applies its own rules on top of it, so a caller that has to win
-/// against them has to say `!important`.
+/// `css` goes in ahead of the document, which still applies its own rules on
+/// top, so a caller that has to win has to say `!important`.
 pub(crate) fn html_to_attributed_string(
     html: &str,
     css: Option<&str>,
@@ -510,8 +466,7 @@ mod tests {
 <span class="trg x_xd3"><span class="trans">一台笔记本电脑 </span></span></span></span></span></d:entry></body></html>
     "#;
 
-    /// The same shape as a real record, with the stylesheet that makes the
-    /// level blocks break lines — a record always carries its own.
+    /// A record shape with the stylesheet that makes the level blocks break.
     const INDENTED_HTML: &str = r#"
 <html><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
 <style>
@@ -530,8 +485,7 @@ span.x_xd3 { display: block; margin-left: 0em; }
 </span></span></body></html>
     "#;
 
-    /// An entry whose sense number is itself the line's first block, as in the
-    /// bilingual dictionaries: `sn` sits on the `x_xdh` header.
+    /// The sense number is the line's first block, as in the bilingual records.
     const HANGING_HTML: &str = r#"
 <html><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
 <style>
@@ -546,8 +500,7 @@ span.x_xd1.hasSn span.x_xdh.sn + span.x_xd2 { display: inline; }
 </span></body></html>
     "#;
 
-    /// The phrasal-verb section, which hangs off `x_xo1`/`x_xo2` rather than
-    /// the `x_xd` blocks and used to come out flush with the margin.
+    /// The phrasal-verb section, which hangs off `x_xo1`/`x_xo2`.
     const PHRASAL_HTML: &str = r#"
 <html><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
 <style>
@@ -568,8 +521,7 @@ span.x_xo3 { display: block; margin-left: 0em; }
 </span></span></body></html>
     "#;
 
-    /// A block whose text is broken by a `<br>`, so that the second half is a
-    /// continuation line inside the block's margin rather than a hanging one.
+    /// A block whose text is broken by a `<br>`.
     const BROKEN_LINE_HTML: &str = r#"
 <html><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
 <style>
@@ -579,18 +531,7 @@ span.x_xd0 { display: block; margin-left: 1.0em; }
 </span></body></html>
     "#;
 
-    /// An empty `x_xd1.hasSn` block, closed on itself.
-    const SELF_CLOSING_HTML: &str = r#"
-<html><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
-<style>
-span.x_xd1 { display: block; margin-left: 0em; }
-span.x_xd1.hasSn { display: block; margin-left: 1.0em; }
-</style></head><body>
-<span class="semb x_xd1 hasSn"/><span class="trg x_xd1">flush</span>
-</body></html>
-    "#;
-
-    /// A record with no `charset` anywhere, as an older dictionary's may be.
+    /// A record that never declares a charset.
     const NO_CHARSET_HTML: &str = r#"
 <html><head><style>
 span.x_xd1 { display: block; margin-left: 0em; }
@@ -600,8 +541,7 @@ span.x_xd1.hasSn { display: block; margin-left: 1.0em; }
 </body></html>
     "#;
 
-    /// An example group as the bilingual dictionaries mark it: `eg` rather than
-    /// `exg`, with the translation a sibling of the example.
+    /// An example group as the bilingual records mark it: `eg`, not `exg`.
     const EXAMPLE_HTML: &str = r#"
 <html><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8" /></head><body>
 <span class="hw">notebook </span><span class="trg x_xdt"><span class="trans">筆記本</span></span>
@@ -610,9 +550,18 @@ span.x_xd1.hasSn { display: block; margin-left: 1.0em; }
 </body></html>
     "#;
 
-    /// Each line of `text`, as its indent in levels and its content.
-    fn indented_lines(text: &str) -> Vec<(usize, String)> {
-        text.split('\n')
+    /// The imported text of `html`.
+    fn text_of(html: &str) -> String {
+        html_to_attributed_string(html, None)
+            .expect("the sample should import")
+            .string()
+            .to_string()
+    }
+
+    /// Each non-empty line of `html`, as its indent in levels and its content.
+    fn lines_of(html: &str) -> Vec<(usize, String)> {
+        text_of(html)
+            .split('\n')
             .filter(|line| !line.trim().is_empty())
             .map(|line| {
                 let lead = line.chars().take_while(|c| *c == INDENT).count();
@@ -621,27 +570,106 @@ span.x_xd1.hasSn { display: block; margin-left: 1.0em; }
             .collect()
     }
 
+    /// The indent level of each line of `html`.
+    fn levels_of(html: &str) -> Vec<usize> {
+        lines_of(html).iter().map(|(lead, _)| *lead).collect()
+    }
+
+    /// `html` imported with `entry_css`, for the colour tests.
+    fn coloured(html: &str, theme: &GlyphlowTheme) -> Retained<NSMutableAttributedString> {
+        html_to_attributed_string(html, Some(&entry_css(theme))).expect("the sample should import")
+    }
+
+    /// Whether `needle` in `attr` is painted `want`.
+    ///
+    /// The comparison is in sRGB: the theme's own `CGColor` is generic RGB, and
+    /// `NSColor` equality does not convert between spaces.
+    fn painted(attr: &NSMutableAttributedString, needle: &str, want: &CFRetained<CGColor>) -> bool {
+        let (r, g, b, _) = cgcolor_to_rgba(want).expect("a valid colour");
+        let channel = |c: u8| c as f64 / 255.0;
+        let want: Retained<AnyObject> = Retained::into_super(Retained::into_super(
+            NSColor::colorWithSRGBRed_green_blue_alpha(channel(r), channel(g), channel(b), 1.0),
+        ));
+        unsafe { objc2::msg_send![&*colour(attr, needle), isEqual: &*want] }
+    }
+
+    /// The colour of the first `needle` in `attr`'s text.
+    fn colour(attr: &NSMutableAttributedString, needle: &str) -> Retained<AnyObject> {
+        let text = attr.string().to_string();
+        let byte = text.find(needle).expect("the sample should contain it");
+        // `attribute_atIndex` counts UTF-16 units; an indent is three bytes wide.
+        let at = text[..byte].encode_utf16().count();
+        let mut range = NSRange::new(0, 0);
+        unsafe {
+            attr.attribute_atIndex_effectiveRange(NSForegroundColorAttributeName, at, &mut range)
+        }
+        .expect("every character should be coloured")
+    }
+
     #[test]
     fn test_nested_senses_are_indented() {
-        let attr = html_to_attributed_string(INDENTED_HTML, None).unwrap();
-        let text = attr.string().to_string();
-        let lines = indented_lines(&text);
-
-        let levels: Vec<usize> = lines.iter().map(|(lead, _)| *lead).collect();
         assert_eq!(
-            levels,
-            vec![0, 0, 1, 2, 2, 3],
-            "headword and part of speech at the margin, then one level per enclosing block: {lines:?}"
+            levels_of(INDENTED_HTML),
+            [0, 0, 1, 2, 2, 3],
+            "the headword and part of speech at the margin, then one level per block"
         );
-        assert!(!text.contains('<'), "the tags should be gone: {text:?}");
+    }
+
+    #[test]
+    fn test_phrasal_verbs_are_indented() {
+        assert_eq!(
+            levels_of(PHRASAL_HTML),
+            [0, 0, 0, 1, 2, 2, 1],
+            "the section label at the margin, its entries one level in"
+        );
+    }
+
+    #[test]
+    fn test_break_keeps_the_enclosing_margin() {
+        // A `<br>` starts a plain continuation line, so it must not inherit the
+        // hang the enclosing `x_xd0` gave the line before it.
+        assert_eq!(
+            levels_of(BROKEN_LINE_HTML),
+            [0, 1],
+            "the first line hangs to the margin, the wrapped one sits in it"
+        );
+    }
+
+    #[test]
+    fn test_no_indent_survives_without_a_stylesheet() {
+        // Nothing makes the level blocks break lines, so the entry is one
+        // paragraph and every candidate indent is stray.
+        let text = text_of(DICTIONARY_HTML);
+        assert!(!text.contains(INDENT), "no indent should survive: {text:?}");
+    }
+
+    #[test]
+    fn test_self_closing_block_adds_no_level() {
+        // If the empty block stayed on the stack, everything after it would be
+        // one level too deep. Nothing here is imported, so no record is needed.
+        let indented =
+            indent_html(r#"<span class="semb x_xd1 hasSn"/><span class="trg x_xd1">flush</span>"#);
+        assert_eq!(
+            indented.matches(INDENT_ENTITY).count(),
+            0,
+            "no line of this entry is indented: {indented:?}"
+        );
+    }
+
+    #[test]
+    fn test_indent_survives_without_a_charset_declaration() {
+        // A numeric reference imports as a real `U+2003` even when the record
+        // never says it is UTF-8; written raw, its bytes would spell `â€ƒ`.
+        assert_eq!(
+            levels_of(NO_CHARSET_HTML),
+            [0, 1],
+            "the second line should be one em space in"
+        );
     }
 
     #[test]
     fn test_sense_number_hangs_left_of_its_translation() {
-        let attr = html_to_attributed_string(HANGING_HTML, None).unwrap();
-        let text = attr.string().to_string();
-        let lines = indented_lines(&text);
-
+        let lines = lines_of(HANGING_HTML);
         let sense = lines
             .iter()
             .find(|(_, content)| content.contains('①'))
@@ -654,157 +682,38 @@ span.x_xd1.hasSn { display: block; margin-left: 1.0em; }
     }
 
     #[test]
-    fn test_phrasal_verbs_are_indented() {
-        let attr = html_to_attributed_string(PHRASAL_HTML, None).unwrap();
-        let text = attr.string().to_string();
-        let lines = indented_lines(&text);
-        let levels: Vec<usize> = lines.iter().map(|(lead, _)| *lead).collect();
-        assert_eq!(
-            levels,
-            vec![0, 0, 0, 1, 2, 2, 1],
-            "the section label at the margin, its entries one level in: {lines:?}"
-        );
-    }
-
-    #[test]
-    fn test_no_indent_survives_without_a_stylesheet() {
-        // With nothing to make the level blocks break lines, the whole entry
-        // imports as one paragraph. Every candidate indent is then stray, and
-        // none of them should be left in the text.
-        let attr = html_to_attributed_string(DICTIONARY_HTML, None).unwrap();
-        let text = attr.string().to_string();
-        assert!(
-            !text.contains(INDENT),
-            "a single-paragraph entry should carry no indentation: {text:?}"
-        );
-    }
-
-    #[test]
-    fn test_break_keeps_the_enclosing_margin() {
-        // A `<br>` starts a plain continuation line, so it must not inherit the
-        // hang that the enclosing `x_xd0` gave to the line before it.
-        let attr = html_to_attributed_string(BROKEN_LINE_HTML, None).unwrap();
-        let text = attr.string().to_string();
-        let levels: Vec<usize> = indented_lines(&text)
-            .iter()
-            .map(|(lead, _)| *lead)
-            .collect();
-        assert_eq!(
-            levels,
-            vec![0, 1],
-            "the first line hangs to the margin, the wrapped one sits in it: {text:?}"
-        );
-    }
-
-    #[test]
-    fn test_self_closing_block_adds_no_level() {
-        // An empty `hasSn` block contributes no margin: if it stayed on the
-        // stack, everything after it would be one level too deep.
-        let indented = indent_html(SELF_CLOSING_HTML);
-        assert_eq!(
-            indented.matches(INDENT_ENTITY).count(),
-            0,
-            "no line of this entry is indented: {indented:?}"
-        );
-    }
-
-    #[test]
-    fn test_indent_survives_without_a_charset_declaration() {
-        // The indent goes in as a numeric reference, so a record that never
-        // says it is UTF-8 still imports a real `U+2003` rather than the three
-        // characters its UTF-8 bytes spell in Latin-1.
-        let attr = html_to_attributed_string(NO_CHARSET_HTML, None).unwrap();
-        let text = attr.string().to_string();
-        assert_eq!(
-            indented_lines(&text),
-            vec![(0, "head".to_string()), (1, "indented".to_string())],
-            "the second line should be one em space in: {text:?}"
-        );
-    }
-
-    /// `color` as the sRGB `NSColor` the importer will hand back for its hex.
-    ///
-    /// Comparing against the theme's own `CGColor` would fail: that one is
-    /// generic RGB, and `NSColor` equality does not convert between spaces.
-    fn ns(color: &CFRetained<CGColor>) -> Retained<AnyObject> {
-        let (r, g, b, _) = cgcolor_to_rgba(color).expect("a valid colour");
-        let channel = |c: u8| c as f64 / 255.0;
-        Retained::into_super(Retained::into_super(
-            NSColor::colorWithSRGBRed_green_blue_alpha(channel(r), channel(g), channel(b), 1.0),
-        ))
-    }
-
-    fn same(a: &AnyObject, b: &AnyObject) -> bool {
-        unsafe { objc2::msg_send![a, isEqual: b] }
-    }
-
-    /// The colour of the first `needle` in `attr`.
-    fn colour_at(
-        attr: &NSMutableAttributedString,
-        text: &str,
-        needle: &str,
-    ) -> Retained<AnyObject> {
-        let byte = text.find(needle).expect("the sample should contain it");
-        // `attribute_atIndex` counts UTF-16 units, and an indent is three bytes
-        // wide, so the byte offset is not the one it wants.
-        let at = text[..byte].encode_utf16().count();
-        let mut range = NSRange::new(0, 0);
-        unsafe {
-            attr.attribute_atIndex_effectiveRange(NSForegroundColorAttributeName, at, &mut range)
-        }
-        .expect("every character should be coloured")
-    }
-
-    #[test]
     fn test_entry_css_paints_the_key_classes() {
         let theme = GlyphlowTheme::default();
-        let attr = html_to_attributed_string(INDENTED_HTML, Some(&entry_css(&theme))).unwrap();
-        let text = attr.string().to_string();
-
-        assert!(
-            same(
-                &colour_at(&attr, &text, "new"),
-                &ns(&theme.menu_header_hl_color)
-            ),
-            "the headword takes the header colour: {text:?}"
-        );
-        assert!(
-            same(
-                &colour_at(&attr, &text, "新的"),
-                &ns(&theme.menu_text_hl_color)
-            ),
-            "the meaning takes the text colour: {text:?}"
-        );
-        assert!(
-            same(
-                &colour_at(&attr, &text, "adjective"),
-                &ns(&theme.menu_error_hl_color)
-            ),
-            "the part of speech takes the label colour: {text:?}"
-        );
+        let attr = coloured(INDENTED_HTML, &theme);
+        for (needle, want) in [
+            ("new", &theme.menu_header_hl_color),
+            ("新的", &theme.menu_text_hl_color),
+            ("adjective", &theme.menu_error_hl_color),
+        ] {
+            assert!(
+                painted(&attr, needle, want),
+                "`{needle}` should take its theme colour"
+            );
+        }
     }
 
     #[test]
     fn test_example_translation_is_not_painted_as_the_meaning() {
         // Both translations are `span.trans`; only the sense's is the entry's
-        // meaning, and the example's own has to stay in the base colour.
+        // meaning, and the example's own stays in the base colour.
         let theme = GlyphlowTheme::default();
         for (html, sense, example) in [
             (DICTIONARY_HTML, "笔记本", "一台笔记本电脑"),
             (EXAMPLE_HTML, "筆記本", "一本新筆記本"),
         ] {
-            let attr = html_to_attributed_string(html, Some(&entry_css(&theme))).unwrap();
-            let text = attr.string().to_string();
+            let attr = coloured(html, &theme);
             assert!(
-                same(
-                    &colour_at(&attr, &text, sense),
-                    &ns(&theme.menu_text_hl_color)
-                ),
-                "the sense's translation takes the meaning colour: {text:?}"
+                painted(&attr, sense, &theme.menu_text_hl_color),
+                "the sense's translation takes the meaning colour"
             );
             assert!(
-                same(&colour_at(&attr, &text, example), &ns(&theme.menu_fg_color)),
-                "the example's translation stays at the base colour: {text:?}"
+                painted(&attr, example, &theme.menu_fg_color),
+                "the example's translation stays at the base colour"
             );
         }
     }
@@ -812,9 +721,8 @@ span.x_xd1.hasSn { display: block; margin-left: 1.0em; }
     #[test]
     fn test_every_character_is_coloured() {
         // Nothing may be left to WebKit's own black, which the dark overlay
-        // would swallow. The universal rule in `entry_css` is what prevents it.
-        let theme = GlyphlowTheme::default();
-        let attr = html_to_attributed_string(INDENTED_HTML, Some(&entry_css(&theme))).unwrap();
+        // would swallow; the universal rule in `entry_css` is what prevents it.
+        let attr = coloured(INDENTED_HTML, &GlyphlowTheme::default());
         let mut at = 0;
         while at < attr.length() {
             let mut range = NSRange::new(0, 0);
@@ -832,27 +740,13 @@ span.x_xd1.hasSn { display: block; margin-left: 1.0em; }
 
     #[test]
     fn test_html_parsing_and_styling() {
-        let attr_string = html_to_attributed_string(DICTIONARY_HTML, None)
-            .expect("Function should successfully return an NSMutableAttributedString");
-
-        let ns_string: Retained<NSString> = attr_string.string();
-        let rust_string = ns_string.to_string();
-        assert!(
-            rust_string.contains("notebook"),
-            "The parsed string should contain the headword"
-        );
-        assert!(
-            rust_string.contains("noun"),
-            "The parsed string should contain the part of speech"
-        );
-        assert!(
-            rust_string.contains("笔记本"),
-            "The parsed string should contain the translation"
-        );
-
-        assert!(
-            !rust_string.contains("span class="),
-            "The parsed string should not contain raw HTML tags"
-        );
+        let text = text_of(DICTIONARY_HTML);
+        for needle in ["notebook", "noun", "笔记本"] {
+            assert!(
+                text.contains(needle),
+                "the text should contain {needle}: {text:?}"
+            );
+        }
+        assert!(!text.contains('<'), "no markup should survive: {text:?}");
     }
 }
