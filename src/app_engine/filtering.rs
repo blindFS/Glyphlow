@@ -1,10 +1,10 @@
 use super::{AppEngine, delay};
 use crate::{
     AppSignal, FilterMode, Mode, ModifierKey,
-    action::{OCRResult, perform_ocr},
-    ax_element::{ElementOfInterest, Target},
+    action::perform_ocr,
+    ax_element::Target,
     config::{BACKSPACE_CHAR, RoleOfInterest},
-    user_interface::{HintBox, MenuString, MenuStyle, hint_boxes_from_frames},
+    user_interface::{MenuString, MenuStyle, hint_boxes_from_frames},
     util::{Frame, lower_ascii},
 };
 use log::Level;
@@ -12,63 +12,10 @@ use log::Level;
 const DEBOUNCE_TIMEOUT: u64 = 150;
 
 impl AppEngine {
-    /// Take the picked range as the selection and offer the text menu for it.
-    pub(super) fn commit_range(&mut self, text: String, frame: Frame) {
-        self.select(ElementOfInterest::pseudo(None, frame));
-        self.clear_hints();
-        self.update_selected_text_and_show_menu(text);
-    }
-
     /// The only visible hint, when the typed prefix is complete enough to act
     /// on it.
     fn sole_hint(&self, visible: &[usize]) -> Option<usize> {
         (self.ready_for_unique() && visible.len() == 1).then(|| visible[0])
-    }
-
-    /// The OCR result, complaining when a hint path asks for one that was never
-    /// loaded.
-    fn ocr_result(&self) -> Option<&OCRResult> {
-        let ocr_res = self.ocr_cache.as_ref();
-        if ocr_res.is_none() {
-            log::warn!("build_ocr_hints called but OCR cache is not set.");
-        }
-        ocr_res
-    }
-
-    /// Build hint boxes from the OCR result once, then filter them like any
-    /// other hints.
-    fn build_ocr_hints(&mut self) {
-        if self.hint_boxes.is_empty() {
-            let Some(ocr_res) = self.ocr_result() else {
-                return;
-            };
-            let (digits, ocr_hints) = {
-                let iter = ocr_res.iter().map(|(_, rect)| Frame::from_cgrect(rect));
-                hint_boxes_from_frames(
-                    iter,
-                    &self.overlay_frame,
-                    &self.config.theme,
-                    None,
-                    &self.config.hint_keys,
-                    self.config.colored_frame_min_size as f64,
-                )
-            };
-            self.hint_width = digits;
-            self.hint_boxes = ocr_hints;
-            self.draw_hints();
-            return;
-        }
-
-        let filtered_idx = self.update_hints();
-        let Some(hb_idx) = self.sole_hint(&filtered_idx) else {
-            return;
-        };
-
-        if self.multi_selection.is_on {
-            self.pick_piece(hb_idx);
-        } else if let Some(piece) = self.piece(hb_idx) {
-            self.commit_piece(piece);
-        }
     }
 
     pub(super) fn perform_ocr_on_frame(&mut self, frame: Frame) {
@@ -80,10 +27,19 @@ impl AppEngine {
         let languages = self.config.ocr_languages.clone();
         match perform_ocr(&frame, languages) {
             Ok(Some(ocr_res)) if !ocr_res.is_empty() => {
+                let (digits, hints) = hint_boxes_from_frames(
+                    ocr_res.iter().map(|(_, frame)| *frame),
+                    &self.overlay_frame,
+                    &self.config.theme,
+                    None,
+                    &self.config.hint_keys,
+                    self.config.colored_frame_min_size as f64,
+                );
                 self.ocr_cache = Some(ocr_res);
-                self.hint_prefix.clear();
+                self.hint_width = digits;
+                self.hint_boxes = hints;
                 self.set_mode(Mode::OCRResultFiltering);
-                self.build_ocr_hints();
+                self.draw_hints();
             }
             Ok(Some(_)) => {
                 self.notify_then_deactivate("Empty OCR result.", Level::Warn);
@@ -100,19 +56,13 @@ impl AppEngine {
         }
     }
 
-    /// Recompute the visible hints and, when exactly one is left, act on it.
-    async fn filter_by_key(&mut self) {
-        let filtered_indices = self.update_hints();
-
-        if let Some(hb_idx) = self.sole_hint(&filtered_indices)
-            && let Some(HintBox { idx, .. }) = self.hint_boxes.get(hb_idx)
-            && let Some(eoi) = self.element_cache.cache.get(*idx)
+    fn take_element_hint(&mut self, idx: usize) {
+        if let Some(eoi) = self.element_cache.cache.get(idx)
             && let Some(element) = eoi.element()
         {
-            if !self.multi_selection.is_on {
+            if self.target != Target::Text {
                 self.clear_hints();
             }
-
             let role = eoi.role();
             let context = &eoi.context;
             let frame = &eoi.frame;
@@ -131,14 +81,7 @@ impl AppEngine {
                     self.execute_pending_workflow_actions();
                 }
                 Target::ImageOCR => self.perform_ocr_on_frame(*frame),
-                Target::Text => {
-                    if self.multi_selection.is_on {
-                        self.pick_piece(*idx);
-                    } else if context.is_some() {
-                        self.select(eoi.clone());
-                        self.show_element_menu(role);
-                    }
-                }
+                Target::Text => self.take_text_hint(FilterMode::Generic, idx),
                 Target::ChildElement => {
                     self.select(eoi.clone());
                     self.activate(Target::ChildElement);
@@ -193,49 +136,40 @@ impl AppEngine {
 
     /// Press the only hint for the user when the traversal produced a single
     /// element.
-    pub(super) async fn press_sole_hint(&mut self) {
+    pub(super) fn press_sole_hint(&mut self) {
         if self.element_cache.cache.len() == 1 {
             self.hint_prefix.push(self.config.hint_keys.first());
-            self.filter_by_key().await;
+            self.check_filtering(FilterMode::Generic);
         }
     }
 
     /// Undo one level of filtering: a typed character first, then a multi
     /// selection end, and finally the visibility check itself.
     fn go_back_in_filtering(&mut self, mode: FilterMode) {
+        if mode == FilterMode::Generic
+            && self.target == Target::ChildElement
+            && self.select_parent()
+        {
+            self.activate(Target::ChildElement);
+            return;
+        }
+        if !self.search_prefix.is_empty() {
+            self.search_prefix.clear();
+            self.redraw_filtered_hints();
+            return;
+        }
+        if self.cancel_selection_anchor() {
+            return;
+        }
+
         match mode {
-            // Go back 1 level in element explorer
-            FilterMode::Generic if self.target == Target::ChildElement && self.select_parent() => {
-                self.activate(Target::ChildElement);
-            }
             FilterMode::WordPicking => {
-                if !self.search_prefix.is_empty() {
-                    self.search_prefix.clear();
-                    self.draw_word_picker();
-                } else if !self.multi_selection.is_on || self.multi_selection.one_side_idx.is_none()
-                {
-                    // Go back to text action menu, taking the in-place hints down
-                    // with the picker.
-                    self.word_picker = None;
-                    self.clear_hints();
-                    self.hint_boxes.clear();
-                    self.show_element_menu(RoleOfInterest::PseudoText);
-                } else {
-                    self.clear_one_side();
-                    self.draw_word_picker();
-                }
-            }
-            FilterMode::Generic | FilterMode::OCR if !self.search_prefix.is_empty() => {
-                self.search_prefix.clear();
-                self.update_hints();
-            }
-            FilterMode::Generic | FilterMode::OCR if self.multi_selection.is_on => {
-                self.clear_one_side();
-                self.update_hints();
+                self.clear_cache();
+                self.show_element_menu(RoleOfInterest::PseudoText);
             }
             // Nothing typed to undo: bring back whatever the visibility check
             // hid, so those elements can be picked after all.
-            FilterMode::Generic => {
+            FilterMode::Generic if !self.multi_selection.is_enabled() => {
                 for hb in self.hint_boxes.iter_mut() {
                     hb.restore();
                 }
@@ -258,7 +192,7 @@ impl AppEngine {
 
     /// Type `key_char` into the hint prefix; `BACKSPACE_CHAR` deletes, or goes
     /// back when the prefix is already empty.
-    pub(super) async fn filter_by_hint(&mut self, key_char: char, mode: FilterMode) {
+    pub(super) fn filter_by_hint(&mut self, key_char: char, mode: FilterMode) {
         if key_char == BACKSPACE_CHAR {
             if self.hint_prefix.is_empty() {
                 self.go_back_in_filtering(mode);
@@ -269,11 +203,11 @@ impl AppEngine {
             self.hint_prefix.push(key_char);
         }
 
-        self.check_filtering(mode).await;
+        self.check_filtering(mode);
     }
 
     /// Type into the search prefix, debouncing the re-filter that follows.
-    pub(super) async fn filter_by_search(&mut self, key_char: char, mode: FilterMode) {
+    pub(super) fn filter_by_search(&mut self, key_char: char, mode: FilterMode) {
         if key_char == BACKSPACE_CHAR {
             if self.search_prefix.is_empty() {
                 self.is_searching = false;
@@ -317,61 +251,24 @@ impl AppEngine {
                 || (!self.search_prefix.is_empty() && self.hint_prefix.is_empty()))
     }
 
-    pub(super) async fn check_filtering(&mut self, mode: FilterMode) {
-        match mode {
-            FilterMode::OCR => {
-                self.build_ocr_hints();
-            }
-            FilterMode::Generic => {
-                self.filter_by_key().await;
-            }
-            FilterMode::WordPicking => {
-                // In place, checking redraws the hints as it filters them, so
-                // drawing here as well would update twice.
-                if !self.word_picking_in_place() {
-                    self.draw_word_picker();
-                }
-                self.check_word_picker();
-            }
-        }
-    }
-
-    /// If the match is unambiguous, update the selected text and show the menu.
-    pub(super) fn check_word_picker(&mut self) {
-        if self.word_picking_in_place() {
-            // Refresh first: a partial prefix still narrows what is visible,
-            // even though it cannot act yet.
+    /// Update the visible hints and act on an unambiguous match.
+    pub(super) fn check_filtering(&mut self, mode: FilterMode) {
+        let idx = if mode == FilterMode::WordPicking && !self.word_picking_in_place() {
+            self.draw_word_picker();
+            self.word_picker
+                .as_ref()
+                .filter(|_| self.ready_for_unique())
+                .and_then(|wp| wp.unambiguous_match(self.multi_selection.is_enabled()))
+                .map(|(idx, _)| idx)
+        } else {
             let visible = self.update_hints();
-            if let Some(hb_idx) = self.sole_hint(&visible)
-                && let Some(word_idx) = self.hint_boxes.get(hb_idx).map(|hb| hb.idx)
-            {
-                self.take_word(word_idx);
-            }
-            return;
-        }
-
-        if !self.ready_for_unique() {
-            return;
-        }
-        let Some(idx) = self
-            .word_picker
-            .as_ref()
-            .and_then(|wp| wp.unambiguous_match(self.multi_selection.is_on))
-            .map(|(idx, _)| idx)
-        else {
-            return;
+            self.sole_hint(&visible)
         };
-        self.take_word(idx);
-    }
-
-    /// Take the word at `idx`, or start a multi-selection side and redraw the
-    /// picker. The picked word keeps its offset in the source element, so
-    /// another split of it still knows where its words are.
-    fn take_word(&mut self, idx: usize) {
-        if self.multi_selection.is_on {
-            self.pick_piece(idx);
-        } else if let Some(piece) = self.piece(idx) {
-            self.commit_piece(piece);
+        if let Some(idx) = idx {
+            match mode {
+                FilterMode::Generic => self.take_element_hint(idx),
+                FilterMode::OCR | FilterMode::WordPicking => self.take_text_hint(mode, idx),
+            }
         }
     }
 
@@ -379,20 +276,13 @@ impl AppEngine {
     /// multi-selection wherever there is text to select, and nothing anywhere
     /// else.
     ///
-    /// The grid wins over text: it is about clicking cells, and a grid opened
-    /// over a text selection still has that text behind it.
+    /// A grid opened over a text selection handles modifiers for its own click.
     pub(super) fn toggle_modifier(&mut self, key: ModifierKey) {
         if self.mode() == Mode::Grid {
             self.toggle_click_modifier(key);
         } else if self.target == Target::Text || self.word_picker.is_some() {
-            // Turning the selection off drops the end it had marked, and gives
-            // back the hint that end was hiding.
-            if self.multi_selection.one_side_idx.is_some() {
-                self.clear_one_side();
-                self.redraw_hints();
-            }
-            self.multi_selection.toggle();
-            let on_off = if self.multi_selection.is_on {
+            self.toggle_multi_selection();
+            let on_off = if self.multi_selection.is_enabled() {
                 "on"
             } else {
                 "off"

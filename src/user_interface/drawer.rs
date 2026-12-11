@@ -316,6 +316,7 @@ pub struct UIDrawer {
     notifications: Vec<(usize, Menu)>,
     next_notification_id: usize,
     selected_frame: Retained<CALayer>,
+    selection_anchor: Retained<CALayer>,
     menu: Menu,
     search_bar: Menu,
 }
@@ -332,18 +333,24 @@ impl UIDrawer {
 
         let menu = Menu::new(theme);
         let search_bar = Menu::new(theme);
-        let selected_frame = CALayer::new();
-        selected_frame.setBorderWidth(BORDER_WIDTH);
-        selected_frame.setBorderColor(Some(&theme.hint_bg_color));
-        selected_frame.setZPosition(-1.0);
-        selected_frame.setHidden(true);
-
         let current_screen_frame = screen_frames.first().cloned().unwrap_or_default();
         let (x, y) = current_screen_frame.center();
         let middle = calibrated_origin(x, y, &overlay_frame);
         let middle_rect = NSRect::new(middle, NSSize::new(0.0, 0.0));
         menu.container.setFrame(middle_rect);
-        selected_frame.setFrame(middle_rect);
+
+        let frame_layer = || {
+            let layer = CALayer::new();
+            layer.setBorderWidth(BORDER_WIDTH);
+            layer.setBorderColor(Some(&theme.hint_bg_color));
+            layer.setZPosition(-1.0);
+            layer.setHidden(true);
+            layer.setFrame(middle_rect);
+            root.addSublayer(&layer);
+            layer
+        };
+        let selected_frame = frame_layer();
+        let selection_anchor = frame_layer();
 
         let dummy_text = format!("/{}", "_".repeat(SEARCH_BAR_WIDTH));
         search_bar.draw(
@@ -354,7 +361,6 @@ impl UIDrawer {
         );
         search_bar.hide();
 
-        root.addSublayer(&selected_frame);
         root.addSublayer(&menu.container);
         root.addSublayer(&search_bar.container);
 
@@ -366,6 +372,7 @@ impl UIDrawer {
             notifications: vec![],
             next_notification_id: 0,
             selected_frame,
+            selection_anchor,
             menu,
             search_bar,
         }
@@ -383,6 +390,8 @@ impl UIDrawer {
 
     pub fn reload_theme(&mut self, new_theme: &GlyphlowTheme) {
         self.selected_frame
+            .setBorderColor(Some(&new_theme.hint_bg_color));
+        self.selection_anchor
             .setBorderColor(Some(&new_theme.hint_bg_color));
         self.menu.load_theme(new_theme);
         self.search_bar.load_theme(new_theme);
@@ -491,18 +500,25 @@ impl UIDrawer {
     }
 
     pub fn draw_frame(&self, frame: &Frame) {
-        let x = frame.top_left.x;
-        let y = frame.bottom_right.y;
-        let origin = calibrated_origin(x, y, &self.overlay_frame);
-        let (w, h) = frame.size();
-        let frame = NSRect::new(origin, NSSize::new(w, h));
-        self.selected_frame.setFrame(frame);
+        self.selected_frame.setFrame(self.layer_rect(frame));
         self.selected_frame.setHidden(false);
     }
 
-    /// Take the selected frame down, leaving the rest of the drawing alone.
-    pub fn clear_frame(&self) {
-        self.selected_frame.setHidden(true);
+    /// Show the anchor in place of the current selection while the range is open.
+    pub(crate) fn show_selection_anchor(&self, frame: Option<&Frame>) {
+        without_animations! {
+            if let Some(frame) = frame {
+                self.selection_anchor.setFrame(self.layer_rect(frame));
+            }
+            self.selection_anchor.setHidden(frame.is_none());
+            self.selected_frame.setOpacity(if frame.is_some() { 0.0 } else { 1.0 });
+        }
+    }
+
+    fn layer_rect(&self, frame: &Frame) -> NSRect {
+        let origin = calibrated_origin(frame.top_left.x, frame.bottom_right.y, &self.overlay_frame);
+        let (w, h) = frame.size();
+        NSRect::new(origin, NSSize::new(w, h))
     }
 
     pub fn notify(&mut self, theme: &GlyphlowTheme, msg: &MenuString) -> usize {
@@ -552,6 +568,7 @@ impl UIDrawer {
             self.menu.hide();
             self.search_bar.hide();
             self.selected_frame.setHidden(true);
+            self.show_selection_anchor(None);
             self.clear_notifications();
         }
         CATransaction::flush();

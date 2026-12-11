@@ -108,26 +108,6 @@ impl WordPicker {
             .map(|word| word.frame.expect("in_place checks every word's frame"))
     }
 
-    /// The frame of the word at `idx`, when it was placed on screen.
-    pub(crate) fn frame(&self, idx: usize) -> Option<Frame> {
-        self.words.get(idx).and_then(|word| word.frame)
-    }
-
-    /// The frame covering the words from `idx1` to `idx2`, in either order, when
-    /// they were placed on screen.
-    pub(crate) fn range_frame(&self, idx1: usize, idx2: usize) -> Option<Frame> {
-        let (start, end) = if idx1 < idx2 {
-            (idx1, idx2)
-        } else {
-            (idx2, idx1)
-        };
-        self.words
-            .get(start..=end)?
-            .iter()
-            .filter_map(|word| word.frame)
-            .reduce(|acc, frame| acc.union(&frame))
-    }
-
     /// The folded search form of the word at `idx`.
     pub(crate) fn search_target(&self, idx: usize) -> Option<&str> {
         self.words.get(idx).map(|word| self.folded(word))
@@ -175,11 +155,11 @@ impl WordPicker {
         &mut self,
         theme: &GlyphlowTheme,
         drawer: &UIDrawer,
-        multi_selection_idx: Option<usize>,
+        anchor: Option<usize>,
         label_prefix: &str,
         text_prefix: &str,
     ) {
-        let (msg, matched) = self.menu_string(multi_selection_idx, label_prefix, text_prefix);
+        let (msg, matched) = self.menu_string(anchor, label_prefix, text_prefix);
         self.matched = matched;
         drawer.draw_menu(&msg, theme);
     }
@@ -188,26 +168,26 @@ impl WordPicker {
     /// every word styled, plus the indices of the words that matched.
     fn menu_string(
         &self,
-        multi_selection_idx: Option<usize>,
+        anchor: Option<usize>,
         label_prefix: &str,
         text_prefix: &str,
     ) -> (MenuString, Vec<usize>) {
         let filtering = !label_prefix.is_empty() || !text_prefix.is_empty();
         let typed = label_prefix.len();
         let text_pattern = search_regex(text_prefix);
-        let matches = |word: &Word| {
-            filtering
-                && word.label.starts_with(label_prefix)
-                && text_pattern
-                    .as_ref()
-                    .is_none_or(|pattern| pattern.is_match(self.folded(word)))
-        };
-
         let matched: Vec<usize> = self
             .words
             .iter()
             .enumerate()
-            .filter_map(|(idx, word)| matches(word).then_some(idx))
+            .filter(|(idx, word)| {
+                filtering
+                    && anchor != Some(*idx)
+                    && word.label.starts_with(label_prefix)
+                    && text_pattern
+                        .as_ref()
+                        .is_none_or(|pattern| pattern.is_match(self.folded(word)))
+            })
+            .map(|(idx, _)| idx)
             .collect();
 
         // The key inside the header stays a key.
@@ -236,7 +216,7 @@ impl WordPicker {
             }
             line_width += this_width;
 
-            if multi_selection_idx == Some(idx) {
+            if anchor == Some(idx) {
                 // Its key cannot be pressed again.
                 buffer
                     .push_styled(text, MenuStyle::Text)
@@ -290,19 +270,22 @@ impl WordPicker {
             .then_some((idx, text))
     }
 
-    /// The text of the range between `idx1` and `idx2`, plus where it starts in
-    /// the source element's text (UTF-16 units).
-    pub(crate) fn select_range(&self, idx1: usize, idx2: usize) -> Option<(&str, usize)> {
-        let (start, end) = if idx1 < idx2 {
-            (idx1, idx2)
-        } else {
-            (idx2, idx1)
-        };
-        let s_off = self.words.get(start)?.text.start;
-        let e_off = self.words.get(end)?.text.end;
-        let offset = self.context_offset + self.raw[..s_off].encode_utf16().count();
-
-        self.raw.get(s_off..e_off).map(|text| (text, offset))
+    /// The picked text, its UTF-16 offset in the source element, and its bounds
+    /// when the words are on screen.
+    pub(crate) fn select_range(
+        &self,
+        first: usize,
+        last: usize,
+    ) -> Option<(&str, usize, Option<Frame>)> {
+        let words = self.words.get(first.min(last)..=first.max(last))?;
+        let start = words.first()?.text.start;
+        let end = words.last()?.text.end;
+        let offset = self.context_offset + self.raw[..start].encode_utf16().count();
+        let frame = words
+            .iter()
+            .filter_map(|word| word.frame)
+            .reduce(|a, b| a.union(&b));
+        Some((&self.raw[start..end], offset, frame))
     }
 }
 
@@ -620,8 +603,8 @@ mod tests {
         let mut picker = picker_with(&["alpha", "beta", "gamma"], &[]);
         picker.context_offset = 40;
 
-        assert_eq!(picker.select_range(1, 1), Some(("beta", 46)));
-        assert_eq!(picker.select_range(2, 1), Some(("beta gamma", 46)));
+        assert_eq!(picker.select_range(1, 1), Some(("beta", 46, None)));
+        assert_eq!(picker.select_range(2, 1), Some(("beta gamma", 46, None)));
     }
 
     /// One rectangle for several words means the hints would stack on one spot.
@@ -676,43 +659,43 @@ mod tests {
         assert_eq!(picker.hint_font_size(&theme), None);
     }
 
-    /// The frame a picked piece is marked with: the word itself for the first
-    /// end, the union of both ends once the range is taken.
     #[test]
-    fn piece_frames_cover_the_picked_words() {
+    fn picked_range_covers_all_placed_words() {
         let mut picker = picker_with(&["alpha", "beta", "gamma"], &[]);
         let frames = [
             Frame::new(0.0, 0.0, 40.0, 20.0),
-            Frame::new(50.0, 0.0, 90.0, 20.0),
-            Frame::new(100.0, 30.0, 140.0, 50.0),
+            Frame::new(50.0, 0.0, 100.0, 20.0),
+            Frame::new(0.0, 30.0, 40.0, 50.0),
         ];
         for (word, frame) in picker.words.iter_mut().zip(frames) {
             word.frame = Some(frame);
         }
 
-        assert_eq!(picker.frame(1), Some(frames[1]));
         assert_eq!(
-            picker.range_frame(0, 2),
-            Some(Frame::new(0.0, 0.0, 140.0, 50.0))
+            picker.select_range(2, 0),
+            Some((
+                "alpha beta gamma",
+                0,
+                Some(Frame::new(0.0, 0.0, 100.0, 50.0))
+            ))
         );
-        // Either end can be picked first.
         assert_eq!(
-            picker.range_frame(2, 0),
-            Some(Frame::new(0.0, 0.0, 140.0, 50.0))
+            picker.select_range(1, 1),
+            Some(("beta", 6, Some(frames[1])))
         );
-        assert_eq!(picker.range_frame(1, 1), Some(frames[1]));
-        assert_eq!(picker.frame(3), None);
-        assert_eq!(picker.range_frame(0, 3), None);
+        assert_eq!(picker.select_range(0, 3), None);
     }
 
-    /// A picker drawn as a menu never placed its words, so there is no frame to
-    /// mark and nothing gets drawn over the source.
     #[test]
-    fn unplaced_words_have_no_frames() {
-        let picker = picker_with(&["alpha", "beta"], &[]);
+    fn anchored_word_is_excluded_from_hint_and_search_matches() {
+        let mut picker = picker_with(&["alpha", "alpha"], &[]);
+        picker.words[0].label = "A".into();
+        picker.words[1].label = "B".into();
 
-        assert_eq!(picker.frame(0), None);
-        assert_eq!(picker.range_frame(0, 1), None);
+        let (_, hints) = picker.menu_string(Some(0), "A", "");
+        assert!(hints.is_empty());
+        let (_, matches) = picker.menu_string(Some(0), "", "alpha");
+        assert_eq!(matches, vec![1]);
     }
 
     /// A picker over `words` whose `matched` list is set verbatim, so the match

@@ -1,4 +1,4 @@
-use super::{AppEngine, delay};
+use super::{AppEngine, MultiSelection, delay};
 use crate::{
     AppSignal, Mode,
     ax_element::{
@@ -65,7 +65,8 @@ impl AppEngine {
         self.search_targets.clear();
         self.search_debounce_counter = 0;
         self.is_searching = false;
-        self.multi_selection.reset();
+        self.multi_selection = MultiSelection::Off;
+        self.drawer.show_selection_anchor(None);
         self.click_modifiers.reset();
         self.menu_prefix.clear();
     }

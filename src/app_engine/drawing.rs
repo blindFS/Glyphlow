@@ -4,7 +4,7 @@ use crate::{
     ax_element::ElementOfInterest,
     config::BACKSPACE_CHAR,
     user_interface::{MenuString, MenuStyle, hint_boxes_from_frames},
-    util::{Frame, search_regex},
+    util::search_regex,
 };
 use objc2::{rc::Retained, rc::autoreleasepool};
 use objc2_app_kit::NSFont;
@@ -49,22 +49,6 @@ impl AppEngine {
     pub(super) fn select(&mut self, eoi: ElementOfInterest) {
         self.drawer.draw_frame(&eoi.frame);
         self.selected = Some(eoi);
-    }
-
-    /// Mark one piece of a text multi-selection: the hint that picked it hides
-    /// once it is taken, so its frame stands in for the missing hint.
-    pub(super) fn mark_piece(&self, frame: &Frame) {
-        self.drawer.draw_frame(frame);
-    }
-
-    /// Drop the first end of a text multi-selection, putting back the frame the
-    /// picked piece took over.
-    pub(super) fn clear_one_side(&mut self) {
-        self.multi_selection.clear_one_side();
-        match self.selected.as_ref() {
-            Some(eoi) => self.drawer.draw_frame(&eoi.frame),
-            None => self.drawer.clear_frame(),
-        }
     }
 
     /// The hint font: the configured one, or a smaller one when an in-place
@@ -125,7 +109,7 @@ impl AppEngine {
     }
 
     /// Show or hide the hint boxes, refresh their text and positions, and return
-    /// the indices of the ones left visible.
+    /// the source indices of the ones left visible.
     pub(super) fn update_hints(&mut self) -> Vec<usize> {
         let mut visible_indices = vec![];
         if self.hint_boxes.is_empty() {
@@ -134,22 +118,17 @@ impl AppEngine {
         let font = self.hint_font();
         let in_place = self.word_picking_in_place();
         let prefix_len = self.hint_prefix.len();
-        let mut nothing_visible = true;
+        let anchor = self.multi_selection.anchor();
         let search_pattern = search_regex(&self.search_prefix);
 
         autoreleasepool(|_| {
-            for (idx, hb) in self.hint_boxes.iter_mut().enumerate() {
-                let is_selected_side = self.multi_selection.is_on
-                    && self
-                        .multi_selection
-                        .one_side_idx
-                        .is_some_and(|idx| idx == hb.idx);
+            for hb in &mut self.hint_boxes {
                 let search_target = if in_place {
                     self.word_picker
                         .as_ref()
-                        .and_then(|wp| wp.search_target(idx))
+                        .and_then(|wp| wp.search_target(hb.idx))
                 } else {
-                    self.search_targets.get(idx).map(String::as_str)
+                    self.search_targets.get(hb.idx).map(String::as_str)
                 };
                 let matches_search_prefix = search_pattern
                     .as_ref()
@@ -157,18 +136,17 @@ impl AppEngine {
                 let visible = !hb.disabled
                     && hb.label.starts_with(&self.hint_prefix)
                     && matches_search_prefix
-                    && !is_selected_side;
+                    && anchor != Some(hb.idx);
 
                 hb.set_visible(visible);
 
                 if visible {
                     hb.refresh(prefix_len, &self.overlay_frame, &self.config.theme, &font);
-                    nothing_visible = false;
-                    visible_indices.push(idx);
+                    visible_indices.push(hb.idx);
                 }
             }
 
-            if !self.is_searching && nothing_visible {
+            if !self.is_searching && visible_indices.is_empty() {
                 let mut msg = MenuString::styled("Nothing matches, press ", MenuStyle::Header);
                 msg.push_styled(BACKSPACE_CHAR.encode_utf8(&mut [0; 4]), MenuStyle::Key)
                     .push_styled(" to go back", MenuStyle::Header);
@@ -270,10 +248,7 @@ impl AppEngine {
         let Some(wp) = self.word_picker.as_ref() else {
             return;
         };
-        let font_size = self
-            .word_picker
-            .as_ref()
-            .and_then(|wp| wp.hint_font_size(&self.config.theme));
+        let font_size = wp.hint_font_size(&self.config.theme);
         let (digits, hint_boxes) = hint_boxes_from_frames(
             wp.frames(),
             &self.overlay_frame,
@@ -297,17 +272,24 @@ impl AppEngine {
             return;
         }
 
-        let word_picker = self
-            .word_picker
-            .as_mut()
-            .expect("Internal Error: No word picker set.");
+        let Some(word_picker) = self.word_picker.as_mut() else {
+            return;
+        };
 
         word_picker.update_text_layer(
             &self.config.theme,
             &self.drawer,
-            self.multi_selection.one_side_idx,
+            self.multi_selection.anchor(),
             &self.hint_prefix,
             &self.search_prefix,
         );
+    }
+
+    pub(super) fn redraw_filtered_hints(&mut self) {
+        if self.word_picker.is_some() {
+            self.draw_word_picker();
+        } else {
+            self.update_hints();
+        }
     }
 }
