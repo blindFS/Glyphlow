@@ -429,6 +429,12 @@ fn main() {
                 TestEvent::PressKey(Key::KeyA),
                 TestEvent::ReleaseKey(Key::KeyA),
                 TestEvent::ExpectMode(Mode::WordPicking),
+                // The anchor's label is no longer a candidate for the second pick.
+                TestEvent::PressKey(Key::KeyA),
+                TestEvent::ReleaseKey(Key::KeyA),
+                TestEvent::ExpectMode(Mode::WordPicking),
+                TestEvent::PressKey(Key::Backspace),
+                TestEvent::ReleaseKey(Key::Backspace),
                 // Backspace drops that anchor ...
                 TestEvent::PressKey(Key::Backspace),
                 TestEvent::ReleaseKey(Key::Backspace),
