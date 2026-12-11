@@ -28,6 +28,11 @@ impl MultiSelectionState {
         self.one_side_idx = None;
     }
 
+    /// Whether a first end is picked and the second is still to come.
+    pub(crate) fn awaiting_second_end(&self) -> bool {
+        self.is_on && self.one_side_idx.is_none()
+    }
+
     pub(crate) fn set_one_side(&mut self, other: usize) -> Option<(usize, usize)> {
         if let Some(one) = self.one_side_idx {
             Some((one, other))

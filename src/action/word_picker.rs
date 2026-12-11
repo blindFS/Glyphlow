@@ -108,6 +108,26 @@ impl WordPicker {
             .map(|word| word.frame.expect("in_place checks every word's frame"))
     }
 
+    /// The frame of the word at `idx`, when it was placed on screen.
+    pub(crate) fn frame(&self, idx: usize) -> Option<Frame> {
+        self.words.get(idx).and_then(|word| word.frame)
+    }
+
+    /// The frame covering the words from `idx1` to `idx2`, in either order, when
+    /// they were placed on screen.
+    pub(crate) fn range_frame(&self, idx1: usize, idx2: usize) -> Option<Frame> {
+        let (start, end) = if idx1 < idx2 {
+            (idx1, idx2)
+        } else {
+            (idx2, idx1)
+        };
+        self.words
+            .get(start..=end)?
+            .iter()
+            .filter_map(|word| word.frame)
+            .reduce(|acc, frame| acc.union(&frame))
+    }
+
     /// The folded search form of the word at `idx`.
     pub(crate) fn search_target(&self, idx: usize) -> Option<&str> {
         self.words.get(idx).map(|word| self.folded(word))
@@ -662,6 +682,45 @@ mod tests {
         picker.words[0].frame = Some(Frame::new(0.0, 0.0, 0.0, 20.0));
 
         assert_eq!(picker.hint_font_size(&theme), None);
+    }
+
+    /// The frame a picked piece is marked with: the word itself for the first
+    /// end, the union of both ends once the range is taken.
+    #[test]
+    fn piece_frames_cover_the_picked_words() {
+        let mut picker = picker_with(&["alpha", "beta", "gamma"], &[]);
+        let frames = [
+            Frame::new(0.0, 0.0, 40.0, 20.0),
+            Frame::new(50.0, 0.0, 90.0, 20.0),
+            Frame::new(100.0, 30.0, 140.0, 50.0),
+        ];
+        for (word, frame) in picker.words.iter_mut().zip(frames) {
+            word.frame = Some(frame);
+        }
+
+        assert_eq!(picker.frame(1), Some(frames[1]));
+        assert_eq!(
+            picker.range_frame(0, 2),
+            Some(Frame::new(0.0, 0.0, 140.0, 50.0))
+        );
+        // Either end can be picked first.
+        assert_eq!(
+            picker.range_frame(2, 0),
+            Some(Frame::new(0.0, 0.0, 140.0, 50.0))
+        );
+        assert_eq!(picker.range_frame(1, 1), Some(frames[1]));
+        assert_eq!(picker.frame(3), None);
+        assert_eq!(picker.range_frame(0, 3), None);
+    }
+
+    /// A picker drawn as a menu never placed its words, so there is no frame to
+    /// mark and nothing gets drawn over the source.
+    #[test]
+    fn unplaced_words_have_no_frames() {
+        let picker = picker_with(&["alpha", "beta"], &[]);
+
+        assert_eq!(picker.frame(0), None);
+        assert_eq!(picker.range_frame(0, 1), None);
     }
 
     /// A picker over `words` whose `matched` list is set verbatim, so the match

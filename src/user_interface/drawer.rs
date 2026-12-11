@@ -500,6 +500,11 @@ impl UIDrawer {
         self.selected_frame.setHidden(false);
     }
 
+    /// Take the selected frame down, leaving the rest of the drawing alone.
+    pub fn clear_frame(&self) {
+        self.selected_frame.setHidden(true);
+    }
+
     pub fn notify(&mut self, theme: &GlyphlowTheme, msg: &MenuString) -> usize {
         let id = self.next_notification_id;
         self.next_notification_id += 1;

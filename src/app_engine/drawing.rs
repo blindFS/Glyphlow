@@ -4,7 +4,7 @@ use crate::{
     ax_element::ElementOfInterest,
     config::BACKSPACE_CHAR,
     user_interface::{MenuString, MenuStyle, hint_boxes_from_frames},
-    util::search_regex,
+    util::{Frame, search_regex},
 };
 use objc2::{rc::Retained, rc::autoreleasepool};
 use objc2_app_kit::NSFont;
@@ -49,6 +49,22 @@ impl AppEngine {
     pub(super) fn select(&mut self, eoi: ElementOfInterest) {
         self.drawer.draw_frame(&eoi.frame);
         self.selected = Some(eoi);
+    }
+
+    /// Mark one piece of a text multi-selection: the hint that picked it hides
+    /// once it is taken, so its frame stands in for the missing hint.
+    pub(super) fn mark_piece(&self, frame: &Frame) {
+        self.drawer.draw_frame(frame);
+    }
+
+    /// Drop the first end of a text multi-selection, putting back the frame the
+    /// picked piece took over.
+    pub(super) fn clear_one_side(&mut self) {
+        self.multi_selection.clear_one_side();
+        match self.selected.as_ref() {
+            Some(eoi) => self.drawer.draw_frame(&eoi.frame),
+            None => self.drawer.clear_frame(),
+        }
     }
 
     /// The hint font: the configured one, or a smaller one when an in-place

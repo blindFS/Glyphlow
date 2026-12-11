@@ -76,6 +76,15 @@ impl AppEngine {
                         .expect("Internal Error: wrong ocr hint indexing.");
                     self.commit_range(text, frame);
                 } else {
+                    // The first end: its hint is hidden from here on, so its
+                    // frame is what keeps it in sight.
+                    let frame = self
+                        .ocr_result()
+                        .and_then(|res| res.get(hb_idx))
+                        .map(|(_, rect)| Frame::from_cgrect(rect));
+                    if let Some(frame) = frame {
+                        self.mark_piece(&frame);
+                    }
                     self.hint_prefix.clear();
                     self.search_prefix.clear();
                     self.update_hints();
@@ -176,6 +185,9 @@ impl AppEngine {
                             self.commit_range(text, frame);
                         } else {
                             self.multi_selection.role = Some(role);
+                            // The first end: its hint is hidden from here on, so
+                            // its frame is what keeps it in sight.
+                            self.mark_piece(frame);
                             self.hint_prefix.clear();
                             self.search_prefix.clear();
                             self.update_hints();
@@ -267,7 +279,7 @@ impl AppEngine {
                     self.hint_boxes.clear();
                     self.show_element_menu(RoleOfInterest::PseudoText);
                 } else {
-                    self.multi_selection.clear_one_side();
+                    self.clear_one_side();
                     self.draw_word_picker();
                 }
             }
@@ -276,7 +288,7 @@ impl AppEngine {
                 self.update_hints();
             }
             FilterMode::Generic | FilterMode::OCR if self.multi_selection.is_on => {
-                self.multi_selection.clear_one_side();
+                self.clear_one_side();
                 self.update_hints();
             }
             // Nothing typed to undo: bring back whatever the visibility check
@@ -414,21 +426,38 @@ impl AppEngine {
     /// picker. The picked word keeps its offset in the source element, so
     /// another split of it still knows where its words are.
     fn take_word(&mut self, idx: usize) {
+        if self.multi_selection.awaiting_second_end() {
+            // The first end: the picker stays up for the second, and the piece's
+            // frame takes over from the hint that just hid.
+            if let Some(frame) = self.word_picker.as_ref().and_then(|wp| wp.frame(idx)) {
+                self.mark_piece(&frame);
+            }
+            self.multi_selection.set_one_side(idx);
+            self.hint_prefix.clear();
+            self.search_prefix.clear();
+            self.draw_word_picker();
+            return;
+        }
+
         let picked = {
             let Some(wp) = self.word_picker.as_ref() else {
                 return;
             };
-            let range = if self.multi_selection.is_on {
+            if self.multi_selection.is_on {
                 self.multi_selection
                     .set_one_side(idx)
-                    .and_then(|(idx1, idx2)| wp.select_range(idx1, idx2))
+                    .and_then(|(idx1, idx2)| {
+                        wp.select_range(idx1, idx2).map(|(text, offset)| {
+                            (text, offset, wp.in_place, wp.range_frame(idx1, idx2))
+                        })
+                    })
             } else {
                 wp.word(idx)
-            };
-            range.map(|(text, offset)| (text, offset, wp.in_place))
+                    .map(|(text, offset)| (text, offset, wp.in_place, None))
+            }
         };
 
-        let Some((text, offset, in_place)) = picked else {
+        let Some((text, offset, in_place, frame)) = picked else {
             if self.multi_selection.is_on {
                 self.hint_prefix.clear();
                 self.search_prefix.clear();
@@ -436,6 +465,11 @@ impl AppEngine {
             }
             return;
         };
+
+        // Both ends are one range now, and its frame replaces the first end's.
+        if let Some(frame) = frame {
+            self.mark_piece(&frame);
+        }
 
         self.clear_hints();
         self.hint_boxes.clear();
@@ -455,6 +489,16 @@ impl AppEngine {
         if self.mode() == Mode::Grid {
             self.toggle_click_modifier(key);
         } else if self.target == Target::Text || self.word_picker.is_some() {
+            // Turning the selection off drops the end it had marked, and gives
+            // back the hint that end was hiding.
+            if self.multi_selection.one_side_idx.is_some() {
+                self.clear_one_side();
+                if self.word_picker.is_some() {
+                    self.draw_word_picker();
+                } else {
+                    self.update_hints();
+                }
+            }
             self.multi_selection.toggle();
             let on_off = if self.multi_selection.is_on {
                 "on"
