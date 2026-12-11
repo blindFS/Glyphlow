@@ -1,5 +1,6 @@
 use crate::ModifierKey;
 use crate::config::RoleOfInterest;
+use crate::util::Frame;
 use monio::{Button, Key};
 
 /// Tracks the two ends of a multi-selection: the first picked hint, and the role
@@ -28,19 +29,68 @@ impl MultiSelectionState {
         self.one_side_idx = None;
     }
 
-    /// Whether a first end is picked and the second is still to come.
-    pub(crate) fn awaiting_second_end(&self) -> bool {
-        self.is_on && self.one_side_idx.is_none()
-    }
-
-    pub(crate) fn set_one_side(&mut self, other: usize) -> Option<(usize, usize)> {
-        if let Some(one) = self.one_side_idx {
-            Some((one, other))
-        } else {
-            self.one_side_idx = Some(other);
-            None
+    /// Take `idx` as an end of the selection: the first becomes the anchor, the
+    /// second makes the range it spans.
+    pub(crate) fn pick(&mut self, idx: usize) -> Pick {
+        match self.one_side_idx {
+            Some(one) => Pick::Range(one, idx),
+            None => {
+                self.one_side_idx = Some(idx);
+                Pick::Anchor
+            }
         }
     }
+}
+
+/// What picking a hint does.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Pick {
+    /// Nothing was picked yet: this is the first end.
+    Anchor,
+    /// The second end: the range from `one` to `idx`.
+    Range(usize, usize),
+}
+
+/// What the first end of a selection marks, before it is known whether it is an
+/// end of a range at all.
+#[derive(Debug)]
+pub(crate) struct Anchor {
+    /// `None` for a word picked from the menu, which is marked by its dimmed
+    /// label instead.
+    pub(crate) frame: Option<Frame>,
+    /// Set by element hints only, whose two ends have to be the same kind.
+    pub(crate) role: Option<RoleOfInterest>,
+}
+
+/// A piece of text a selection can take: what it says, where it sits, and where
+/// it comes from.
+#[derive(Debug)]
+pub(crate) struct Piece {
+    pub(crate) text: String,
+    /// `None` for a word picked from the menu: nothing was placed on screen.
+    pub(crate) frame: Option<Frame>,
+    pub(crate) origin: Origin,
+}
+
+impl Piece {
+    /// A piece that exists only on screen, kept as a frame-only pseudo element.
+    pub(crate) fn framed(text: String, frame: Frame) -> Self {
+        Self {
+            text,
+            frame: Some(frame),
+            origin: Origin::Frame,
+        }
+    }
+}
+
+/// Where a piece's text lives, which is what decides how it is committed.
+#[derive(Debug)]
+pub(crate) enum Origin {
+    /// Text that exists only on screen.
+    Frame,
+    /// A slice of the element already selected: keep the element, so another
+    /// split of it still knows where its words are.
+    Slice { offset: usize, in_place: bool },
 }
 
 /// The modifier keys the user has tapped while filtering/grid-moving.

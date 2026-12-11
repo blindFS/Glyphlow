@@ -5,7 +5,7 @@ use crate::{
     ax_element::{ElementOfInterest, Target},
     config::{BACKSPACE_CHAR, RoleOfInterest},
     user_interface::{HintBox, MenuString, MenuStyle, hint_boxes_from_frames},
-    util::{Frame, lower_ascii, select_text_range},
+    util::{Frame, lower_ascii},
 };
 use log::Level;
 
@@ -13,7 +13,7 @@ const DEBOUNCE_TIMEOUT: u64 = 150;
 
 impl AppEngine {
     /// Take the picked range as the selection and offer the text menu for it.
-    fn commit_range(&mut self, text: String, frame: Frame) {
+    pub(super) fn commit_range(&mut self, text: String, frame: Frame) {
         self.select(ElementOfInterest::pseudo(None, frame));
         self.clear_hints();
         self.update_selected_text_and_show_menu(text);
@@ -56,51 +56,18 @@ impl AppEngine {
             self.hint_width = digits;
             self.hint_boxes = ocr_hints;
             self.draw_hints();
-        } else {
-            let filtered_idx = self.update_hints();
+            return;
+        }
 
-            let Some(hb_idx) = self.sole_hint(&filtered_idx) else {
-                return;
-            };
+        let filtered_idx = self.update_hints();
+        let Some(hb_idx) = self.sole_hint(&filtered_idx) else {
+            return;
+        };
 
-            if self.multi_selection.is_on {
-                if let Some((idx1, idx2)) = self.multi_selection.set_one_side(hb_idx) {
-                    let Some(ocr_res) = self.ocr_result() else {
-                        return;
-                    };
-                    let choices: Vec<(&str, Frame, bool)> = ocr_res
-                        .iter()
-                        .map(|(s, rect)| (s.as_str(), Frame::from_cgrect(rect), true))
-                        .collect();
-                    let (text, frame) = select_text_range(&choices, idx1, idx2)
-                        .expect("Internal Error: wrong ocr hint indexing.");
-                    self.commit_range(text, frame);
-                } else {
-                    // The first end: its hint is hidden from here on, so its
-                    // frame is what keeps it in sight.
-                    let frame = self
-                        .ocr_result()
-                        .and_then(|res| res.get(hb_idx))
-                        .map(|(_, rect)| Frame::from_cgrect(rect));
-                    if let Some(frame) = frame {
-                        self.mark_piece(&frame);
-                    }
-                    self.hint_prefix.clear();
-                    self.search_prefix.clear();
-                    self.update_hints();
-                }
-            } else {
-                let Some(ocr_res) = self.ocr_result() else {
-                    return;
-                };
-                let (selected_text, cg_rect) = ocr_res
-                    .get(hb_idx)
-                    .expect("Internal Error: wrong ocr hint indexing.");
-                let selected_text = selected_text.clone();
-                let frame = Frame::from_cgrect(cg_rect);
-                // Context initialized as None, but updated right after
-                self.commit_range(selected_text, frame);
-            }
+        if self.multi_selection.is_on {
+            self.pick_piece(hb_idx);
+        } else if let Some(piece) = self.piece(hb_idx) {
+            self.commit_piece(piece);
         }
     }
 
@@ -166,32 +133,7 @@ impl AppEngine {
                 Target::ImageOCR => self.perform_ocr_on_frame(*frame),
                 Target::Text => {
                     if self.multi_selection.is_on {
-                        if let Some((idx1, idx2)) = self.multi_selection.set_one_side(*idx) {
-                            // NOTE: Role based filtering only when the roles on both sides match
-                            let role_ref = if self
-                                .multi_selection
-                                .role
-                                .as_ref()
-                                .is_some_and(|other| role == *other)
-                            {
-                                Some(&role)
-                            } else {
-                                None
-                            };
-                            let (text, frame) = self
-                                .element_cache
-                                .select_range(idx1, idx2, role_ref)
-                                .expect("Internal Error: wrong indexing of hints.");
-                            self.commit_range(text, frame);
-                        } else {
-                            self.multi_selection.role = Some(role);
-                            // The first end: its hint is hidden from here on, so
-                            // its frame is what keeps it in sight.
-                            self.mark_piece(frame);
-                            self.hint_prefix.clear();
-                            self.search_prefix.clear();
-                            self.update_hints();
-                        }
+                        self.pick_piece(*idx);
                     } else if context.is_some() {
                         self.select(eoi.clone());
                         self.show_element_menu(role);
@@ -426,57 +368,11 @@ impl AppEngine {
     /// picker. The picked word keeps its offset in the source element, so
     /// another split of it still knows where its words are.
     fn take_word(&mut self, idx: usize) {
-        if self.multi_selection.awaiting_second_end() {
-            // The first end: the picker stays up for the second, and the piece's
-            // frame takes over from the hint that just hid.
-            if let Some(frame) = self.word_picker.as_ref().and_then(|wp| wp.frame(idx)) {
-                self.mark_piece(&frame);
-            }
-            self.multi_selection.set_one_side(idx);
-            self.hint_prefix.clear();
-            self.search_prefix.clear();
-            self.draw_word_picker();
-            return;
+        if self.multi_selection.is_on {
+            self.pick_piece(idx);
+        } else if let Some(piece) = self.piece(idx) {
+            self.commit_piece(piece);
         }
-
-        let picked = {
-            let Some(wp) = self.word_picker.as_ref() else {
-                return;
-            };
-            if self.multi_selection.is_on {
-                self.multi_selection
-                    .set_one_side(idx)
-                    .and_then(|(idx1, idx2)| {
-                        wp.select_range(idx1, idx2).map(|(text, offset)| {
-                            (text, offset, wp.in_place, wp.range_frame(idx1, idx2))
-                        })
-                    })
-            } else {
-                wp.word(idx)
-                    .map(|(text, offset)| (text, offset, wp.in_place, None))
-            }
-        };
-
-        let Some((text, offset, in_place, frame)) = picked else {
-            if self.multi_selection.is_on {
-                self.hint_prefix.clear();
-                self.search_prefix.clear();
-                self.draw_word_picker();
-            }
-            return;
-        };
-
-        // Both ends are one range now, and its frame replaces the first end's.
-        if let Some(frame) = frame {
-            self.mark_piece(&frame);
-        }
-
-        self.clear_hints();
-        self.hint_boxes.clear();
-        self.hint_prefix.clear();
-        self.search_prefix.clear();
-        self.update_selected_text_at_and_show_menu(text.into(), offset, in_place);
-        self.word_picker = None;
     }
 
     /// A tap is a sticky click modifier in the grid and on a clickable target,
@@ -493,11 +389,7 @@ impl AppEngine {
             // back the hint that end was hiding.
             if self.multi_selection.one_side_idx.is_some() {
                 self.clear_one_side();
-                if self.word_picker.is_some() {
-                    self.draw_word_picker();
-                } else {
-                    self.update_hints();
-                }
+                self.redraw_hints();
             }
             self.multi_selection.toggle();
             let on_off = if self.multi_selection.is_on {

@@ -24,6 +24,7 @@ mod grid;
 mod interaction;
 mod lifecycle;
 mod menu;
+mod picking;
 mod selection;
 mod workflow;
 

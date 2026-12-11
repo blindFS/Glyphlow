@@ -141,14 +141,6 @@ impl WordPicker {
             .unwrap_or(&self.raw[word.text.clone()])
     }
 
-    /// The word at `idx`, and where it starts in the source element's text
-    /// (UTF-16 units).
-    pub(crate) fn word(&self, idx: usize) -> Option<(&str, usize)> {
-        let word = self.words.get(idx)?;
-        let prefix = self.raw[..word.text.start].encode_utf16().count();
-        Some((&self.raw[word.text.clone()], self.context_offset + prefix))
-    }
-
     const MIN_HINT_FONT_SIZE: f64 = 8.0;
 
     /// The hint font size that keeps a label inside the narrowest word, or
@@ -628,7 +620,7 @@ mod tests {
         let mut picker = picker_with(&["alpha", "beta", "gamma"], &[]);
         picker.context_offset = 40;
 
-        assert_eq!(picker.word(1).map(|(_, offset)| offset), Some(46));
+        assert_eq!(picker.select_range(1, 1), Some(("beta", 46)));
         assert_eq!(picker.select_range(2, 1), Some(("beta gamma", 46)));
     }
 
