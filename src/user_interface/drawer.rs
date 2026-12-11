@@ -315,8 +315,9 @@ pub struct UIDrawer {
     /// Useful for notification clearing
     notifications: Vec<(usize, Menu)>,
     next_notification_id: usize,
-    selected_frame: Retained<CALayer>,
-    selection_anchor: Retained<CALayer>,
+    frame_layer: Retained<CALayer>,
+    selected_frame: Cell<Option<Frame>>,
+    selection_anchor: Cell<Option<Frame>>,
     menu: Menu,
     search_bar: Menu,
 }
@@ -339,18 +340,13 @@ impl UIDrawer {
         let middle_rect = NSRect::new(middle, NSSize::new(0.0, 0.0));
         menu.container.setFrame(middle_rect);
 
-        let frame_layer = || {
-            let layer = CALayer::new();
-            layer.setBorderWidth(BORDER_WIDTH);
-            layer.setBorderColor(Some(&theme.hint_bg_color));
-            layer.setZPosition(-1.0);
-            layer.setHidden(true);
-            layer.setFrame(middle_rect);
-            root.addSublayer(&layer);
-            layer
-        };
-        let selected_frame = frame_layer();
-        let selection_anchor = frame_layer();
+        let frame_layer = CALayer::new();
+        frame_layer.setBorderWidth(BORDER_WIDTH);
+        frame_layer.setBorderColor(Some(&theme.hint_bg_color));
+        frame_layer.setZPosition(-1.0);
+        frame_layer.setHidden(true);
+        frame_layer.setFrame(middle_rect);
+        root.addSublayer(&frame_layer);
 
         let dummy_text = format!("/{}", "_".repeat(SEARCH_BAR_WIDTH));
         search_bar.draw(
@@ -371,8 +367,9 @@ impl UIDrawer {
             screen_frames,
             notifications: vec![],
             next_notification_id: 0,
-            selected_frame,
-            selection_anchor,
+            frame_layer,
+            selected_frame: Cell::new(None),
+            selection_anchor: Cell::new(None),
             menu,
             search_bar,
         }
@@ -389,9 +386,7 @@ impl UIDrawer {
     }
 
     pub fn reload_theme(&mut self, new_theme: &GlyphlowTheme) {
-        self.selected_frame
-            .setBorderColor(Some(&new_theme.hint_bg_color));
-        self.selection_anchor
+        self.frame_layer
             .setBorderColor(Some(&new_theme.hint_bg_color));
         self.menu.load_theme(new_theme);
         self.search_bar.load_theme(new_theme);
@@ -500,25 +495,27 @@ impl UIDrawer {
     }
 
     pub fn draw_frame(&self, frame: &Frame) {
-        self.selected_frame.setFrame(self.layer_rect(frame));
-        self.selected_frame.setHidden(false);
+        self.selected_frame.set(Some(*frame));
+        self.update_selection_frame();
     }
 
     /// Show the anchor in place of the current selection while the range is open.
     pub(crate) fn show_selection_anchor(&self, frame: Option<&Frame>) {
-        without_animations! {
-            if let Some(frame) = frame {
-                self.selection_anchor.setFrame(self.layer_rect(frame));
-            }
-            self.selection_anchor.setHidden(frame.is_none());
-            self.selected_frame.setOpacity(if frame.is_some() { 0.0 } else { 1.0 });
-        }
+        self.selection_anchor.set(frame.copied());
+        self.update_selection_frame();
     }
 
-    fn layer_rect(&self, frame: &Frame) -> NSRect {
-        let origin = calibrated_origin(frame.top_left.x, frame.bottom_right.y, &self.overlay_frame);
-        let (w, h) = frame.size();
-        NSRect::new(origin, NSSize::new(w, h))
+    fn update_selection_frame(&self) {
+        // Moving the same layer lets Core Animation carry the outline between picks.
+        let frame = self.selection_anchor.get().or(self.selected_frame.get());
+        if let Some(frame) = frame {
+            let origin =
+                calibrated_origin(frame.top_left.x, frame.bottom_right.y, &self.overlay_frame);
+            let (w, h) = frame.size();
+            self.frame_layer
+                .setFrame(NSRect::new(origin, NSSize::new(w, h)));
+        }
+        self.frame_layer.setHidden(frame.is_none());
     }
 
     pub fn notify(&mut self, theme: &GlyphlowTheme, msg: &MenuString) -> usize {
@@ -567,8 +564,9 @@ impl UIDrawer {
             self.menu.drawn.set(None);
             self.menu.hide();
             self.search_bar.hide();
-            self.selected_frame.setHidden(true);
-            self.show_selection_anchor(None);
+            self.selected_frame.set(None);
+            self.selection_anchor.set(None);
+            self.update_selection_frame();
             self.clear_notifications();
         }
         CATransaction::flush();
