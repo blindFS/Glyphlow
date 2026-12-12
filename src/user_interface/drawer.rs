@@ -130,12 +130,7 @@ impl Menu {
     }
 
     /// Shrink the font if the text does not fit `screen_frame`.
-    fn estimate_text_size(
-        &self,
-        screen_frame: &Frame,
-        theme: &GlyphlowTheme,
-        auto_resize: bool,
-    ) -> CGSize {
+    fn fitted_text_size(&self, screen_frame: &Frame, theme: &GlyphlowTheme) -> CGSize {
         let (width, height) = screen_frame.size();
         let (size, visible_len) = estimate_frame_for_text(&self.menu_string, (f64::MAX, f64::MAX));
         let shrinkage = (width / size.width)
@@ -144,9 +139,7 @@ impl Menu {
         let font = &theme.menu_font;
 
         // NOTE: if estimated size is too large, reduce font size and re-estimate
-        if auto_resize
-            && let Some(font_size) = shrink_font_size(shrinkage, font.pointSize(), MIN_FONT_SIZE)
-        {
+        if let Some(font_size) = shrink_font_size(shrinkage, font.pointSize(), MIN_FONT_SIZE) {
             unsafe {
                 self.menu_string.addAttribute_value_range(
                     NSFontAttributeName,
@@ -163,12 +156,11 @@ impl Menu {
 
     fn resize_and_show(
         &self,
+        size: CGSize,
         screen_frame: &Frame,
         overlay_frame: &Frame,
         theme: &GlyphlowTheme,
-        auto_resize: bool,
     ) {
-        let size = self.estimate_text_size(screen_frame, theme, auto_resize);
         let text_width = size.width + TEXT_WIDTH_SLACK;
         let margin = theme.menu_margin_size as f64;
         let box_width = text_width + (margin * 2.0);
@@ -227,7 +219,8 @@ impl Menu {
                 self.menu_string.mutableString().setString(&ns_string);
                 self.initialize_string_attributes(theme);
                 self.restyle(theme, &spans, &[]);
-                self.resize_and_show(screen_frame, overlay_frame, theme, true);
+                let size = self.fitted_text_size(screen_frame, theme);
+                self.resize_and_show(size, screen_frame, overlay_frame, theme);
                 self.drawn.set(Some(Drawn {
                     spans,
                     screen_frame: *screen_frame,
@@ -279,21 +272,21 @@ impl Menu {
         true
     }
 
-    /// Draw `attr_string`, shrinking the font if `auto_resize` is set.
+    /// Draw `attr_string` at its own font size so long entries can scroll.
     fn draw_attributed_string(
         &self,
         attr_string: Retained<NSMutableAttributedString>,
         screen_frame: &Frame,
         overlay_frame: &Frame,
         theme: &GlyphlowTheme,
-        auto_resize: bool,
     ) {
         autoreleasepool(|_| {
             // The whole string is replaced, so nothing from the last draw can be
             // reused.
             self.drawn.set(None);
             self.menu_string.setAttributedString(&attr_string);
-            self.resize_and_show(screen_frame, overlay_frame, theme, auto_resize);
+            let (size, _) = estimate_frame_for_text(&self.menu_string, (f64::MAX, f64::MAX));
+            self.resize_and_show(size, screen_frame, overlay_frame, theme);
         })
     }
 
@@ -476,20 +469,17 @@ impl UIDrawer {
         }
     }
 
-    /// Draw `attr_string` in the menu, shrinking the font if `auto_resize` is
-    /// set.
+    /// Draw `attr_string` in the scrollable menu.
     pub fn draw_attributed_string(
         &self,
         theme: &GlyphlowTheme,
         attr_string: Retained<NSMutableAttributedString>,
-        auto_resize: bool,
     ) {
         self.menu.draw_attributed_string(
             attr_string,
             &self.current_screen_frame,
             &self.overlay_frame,
             theme,
-            auto_resize,
         );
         self.reposition_notifications();
     }

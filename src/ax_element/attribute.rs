@@ -144,7 +144,6 @@ impl ElementBasicAttributes {
     }
 }
 pub trait GetAttribute {
-    fn get_attribute(&self, attribute_name: &str) -> Option<CFType>;
     fn get_string_value_or_description(&self) -> Option<String>;
     /// The element's frame clipped to `default_frame`, or `default_frame` itself
     /// when its position or size is unavailable.
@@ -162,11 +161,6 @@ pub trait GetAttribute {
 }
 
 impl GetAttribute for AXUIElement {
-    fn get_attribute(&self, attribute_name: &str) -> Option<CFType> {
-        self.attribute(&AXAttribute::new(&CFString::new(attribute_name)))
-            .ok()
-    }
-
     fn get_string_value_or_description(&self) -> Option<String> {
         self.value()
             .ok()

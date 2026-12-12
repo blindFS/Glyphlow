@@ -3,7 +3,7 @@ use super::element::{ElementOfInterest, ThreadSafeElement, role_to_interest};
 use super::{ElementSignal, Target};
 use crate::config::{RoleOfInterest, VisibilityCheckingLevel};
 use crate::util::Frame;
-use accessibility::AXUIElementAttributes;
+use accessibility::{AXUIElement, AXUIElementAttributes};
 use accessibility_sys::{
     kAXButtonRole, kAXCellRole, kAXCheckBoxRole, kAXComboBoxRole, kAXGroupRole, kAXImageRole,
     kAXMenuItemRole, kAXPopUpButtonRole, kAXRowRole, kAXScrollAreaRole, kAXScrollBarRole,
@@ -80,9 +80,11 @@ fn traverse_elements(
             found!(element, ele_fp.frame, $role, $context)
         };
         ($element:expr, $frame:expr, $role:expr, $context:expr) => {{
-            let _ = result_tx.send(ElementSignal::ElementFound(ElementOfInterest::try_new(
-                $element, $context, $role, $frame,
-            )));
+            if let Some(frame) = $frame {
+                let source: &AXUIElement = $element;
+                let element = ElementOfInterest::new(source.clone(), $context, $role, frame);
+                let _ = result_tx.send(ElementSignal::ElementFound(element));
+            }
         }};
     }
 

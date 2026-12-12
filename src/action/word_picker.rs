@@ -21,7 +21,6 @@ fn entry_width(word: &str, digits: u32) -> usize {
 
 /// A token of the picked text: where it sits in [`WordPicker::raw`], its label,
 /// its folded search form, its menu width, and its frame once placed.
-#[derive(Debug, Clone)]
 struct Word {
     text: Range<usize>,
     label: String,
@@ -259,15 +258,14 @@ impl WordPicker {
     /// The match to pick when the matches leave no choice: the only one, or
     /// several that are the same word while `multi_selection` is off. `None` when
     /// nothing matched or the pick is ambiguous.
-    pub(crate) fn unambiguous_match(&self, multi_selection: bool) -> Option<(usize, &str)> {
+    pub(crate) fn unambiguous_match(&self, multi_selection: bool) -> Option<usize> {
         let mut live = self.live_matches();
         let (idx, text) = live.next()?;
         let Some((_, second)) = live.next() else {
-            return Some((idx, text));
+            return Some(idx);
         };
 
-        (!multi_selection && second == text && live.all(|(_, word)| word == text))
-            .then_some((idx, text))
+        (!multi_selection && second == text && live.all(|(_, word)| word == text)).then_some(idx)
     }
 
     /// The picked text, its UTF-16 offset in the source element, and its bounds
@@ -736,24 +734,24 @@ mod tests {
     // Nothing matched is not a pick, even by vacuous truth.
     #[case::nothing_matched(&["alpha"], &[], false, None)]
     // A lone match is a pick even for a range.
-    #[case::one_match(&["alpha"], &[0], false, Some((0, "alpha")))]
-    #[case::one_match_of_a_range(&["alpha"], &[0], true, Some((0, "alpha")))]
+    #[case::one_match(&["alpha"], &[0], false, Some(0))]
+    #[case::one_match_of_a_range(&["alpha"], &[0], true, Some(0))]
     // Two copies of one word cannot be told apart, but a range still needs two
     // ends that differ.
-    #[case::duplicates_of_one_word(&["alpha", "alpha"], &[0, 1], false, Some((0, "alpha")))]
+    #[case::duplicates_of_one_word(&["alpha", "alpha"], &[0, 1], false, Some(0))]
     #[case::duplicates_of_one_word_of_a_range(&["alpha", "alpha"], &[0, 1], true, None)]
     #[case::two_different_words(&["alpha", "beta"], &[0, 1], false, None)]
     #[case::two_different_words_of_a_range(&["alpha", "beta"], &[0, 1], true, None)]
-    #[case::same_word_thrice(&["go", "go", "go"], &[0, 1, 2], false, Some((0, "go")))]
+    #[case::same_word_thrice(&["go", "go", "go"], &[0, 1, 2], false, Some(0))]
     #[case::same_word_thrice_of_a_range(&["go", "go", "go"], &[0, 1, 2], true, None)]
     // A stale index is skipped rather than panicking, and does not count.
-    #[case::stale_index_is_skipped(&["alpha"], &[0, 7], false, Some((0, "alpha")))]
+    #[case::stale_index_is_skipped(&["alpha"], &[0, 7], false, Some(0))]
     #[case::every_index_stale(&["alpha"], &[3, 4], false, None)]
     fn picks_only_when_the_matches_leave_no_choice(
         #[case] words: &[&str],
         #[case] matched: &[usize],
         #[case] multi_selection: bool,
-        #[case] expected: Option<(usize, &str)>,
+        #[case] expected: Option<usize>,
     ) {
         let wp = picker_with(words, matched);
         assert_eq!(wp.unambiguous_match(multi_selection), expected);

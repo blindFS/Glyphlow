@@ -66,15 +66,14 @@ impl AppEngine {
             .expect("Failed to resize the hint font.")
     }
 
-    pub(super) fn draw_hints(&mut self) {
+    pub(super) fn draw_hints(&self) {
         let font = self.hint_font();
         autoreleasepool(|_| {
-            for hb in self.hint_boxes.iter_mut() {
+            for hb in &self.hint_boxes {
                 hb.draw(
                     &self.drawer.root,
                     &self.config.theme,
                     &font,
-                    self.hint_prefix.len(),
                     &self.overlay_frame,
                 );
             }
@@ -264,11 +263,7 @@ impl AppEngine {
 
     pub(super) fn draw_word_picker(&mut self) {
         if self.word_picking_in_place() {
-            if self.hint_boxes.is_empty() {
-                self.start_word_hints();
-            } else {
-                self.update_hints();
-            }
+            self.update_hints();
             return;
         }
 

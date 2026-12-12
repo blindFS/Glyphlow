@@ -259,7 +259,6 @@ impl AppEngine {
                 .as_ref()
                 .filter(|_| self.ready_for_unique())
                 .and_then(|wp| wp.unambiguous_match(self.multi_selection.is_enabled()))
-                .map(|(idx, _)| idx)
         } else {
             let visible = self.update_hints();
             self.sole_hint(&visible)

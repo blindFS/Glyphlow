@@ -257,7 +257,7 @@ impl AppEngine {
                     &self.config.theme,
                 ) {
                     self.drawer
-                        .draw_attributed_string(&self.config.theme, attr_string, false);
+                        .draw_attributed_string(&self.config.theme, attr_string);
                     // Whatever its height, the dictionary is what the keys are
                     // about from here. Leaving the text menu in charge would let
                     // a text action fire under it.

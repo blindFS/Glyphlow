@@ -63,15 +63,6 @@ impl ElementOfInterest {
         }
     }
 
-    pub fn try_new(
-        element: &AXUIElement,
-        context: Option<String>,
-        role: RoleOfInterest,
-        frame: Option<Frame>,
-    ) -> Option<Self> {
-        frame.map(|f| Self::new(element.clone(), context, role, f))
-    }
-
     pub fn pseudo(context: Option<String>, frame: Frame) -> Self {
         Self {
             kind: ElementKind::Pseudo,

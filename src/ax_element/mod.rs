@@ -12,7 +12,7 @@ pub use traverse::traverse;
 use serde::{Deserialize, Serialize};
 
 pub enum ElementSignal {
-    ElementFound(Option<ElementOfInterest>),
+    ElementFound(ElementOfInterest),
     TraversalFinished(Target),
 }
 #[derive(Debug, Default, PartialEq, Clone, Serialize, Deserialize)]

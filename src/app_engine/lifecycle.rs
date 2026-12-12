@@ -238,14 +238,13 @@ impl AppEngine {
         autoreleasepool(|_| {
             for (idx, signal) in result_rx.iter().enumerate() {
                 match signal {
-                    ElementSignal::ElementFound(Some(ele)) => {
+                    ElementSignal::ElementFound(ele) => {
                         let need_flush = (idx + 1) % Self::HINTBOX_FLUSH_BATCH_SIZE == 0;
                         self.handle_element_found(ele, &mut color_idx, need_flush);
                     }
                     ElementSignal::TraversalFinished(target) => {
                         self.handle_traversal_finished(target);
                     }
-                    _ => (),
                 }
             }
         });
@@ -368,13 +367,12 @@ impl AppEngine {
             );
 
             let label = self.config.hint_keys.label_for_index(idx, None);
-            let mut hb = HintBox::new(idx, label, x, y, eoi.frame, color);
+            let hb = HintBox::new(idx, label, x, y, eoi.frame, color);
 
             hb.draw(
                 &self.drawer.root,
                 &self.config.theme,
                 &self.config.theme.hint_font,
-                0,
                 &self.overlay_frame,
             );
             if need_flush {
