@@ -2,14 +2,12 @@ use super::target::{CompiledTarget, matches_pattern};
 use crate::util::Frame;
 use accessibility::{AXAttribute, AXUIElement, AXUIElementAttributes};
 use accessibility_sys::{
-    AXUIElementCopyMultipleAttributeValues, AXUIElementCopyParameterizedAttributeNames,
-    AXUIElementCopyParameterizedAttributeValue, AXValueCreate, AXValueGetTypeID, AXValueGetValue,
-    AXValueRef, kAXAttributedStringForRangeParameterizedAttribute,
-    kAXBoundsForRangeParameterizedAttribute, kAXErrorAttributeUnsupported, kAXErrorNotImplemented,
-    kAXErrorParameterizedAttributeUnsupported, kAXErrorSuccess, kAXHiddenAttribute,
+    AXUIElementCopyMultipleAttributeValues, AXUIElementCopyParameterizedAttributeValue,
+    AXValueCreate, AXValueGetTypeID, AXValueGetValue, AXValueRef,
+    kAXBoundsForRangeParameterizedAttribute, kAXErrorSuccess, kAXHiddenAttribute,
     kAXPositionAttribute, kAXPressAction, kAXRoleAttribute, kAXScrollBarRole,
-    kAXSelectedTextAttribute, kAXSelectedTextRangeAttribute, kAXSizeAttribute, kAXValueAttribute,
-    kAXValueTypeCFRange, kAXValueTypeCGPoint, kAXValueTypeCGRect, kAXValueTypeCGSize,
+    kAXSelectedTextAttribute, kAXSelectedTextRangeAttribute, kAXSizeAttribute, kAXValueTypeCFRange,
+    kAXValueTypeCGPoint, kAXValueTypeCGRect, kAXValueTypeCGSize,
 };
 use core_foundation::{
     array::{CFArray, CFArrayRef},
@@ -511,32 +509,6 @@ fn selected_range_matches(ele: &AXUIElement, location: isize, length: isize) -> 
             )
     };
     read && range == CFRange::init(location, length)
-}
-
-/// Whole-value writes are a fallback for writable values without advertised
-/// attributed text. An inconclusive capability check leaves the value alone.
-pub(crate) fn can_set_plain_text_value(ele: &AXUIElement) -> bool {
-    let value = AXAttribute::<CFType>::new(&CFString::new(kAXValueAttribute));
-    if !ele.is_settable(&value).unwrap_or(false) {
-        return false;
-    }
-
-    let mut names: CFArrayRef = std::ptr::null();
-    let err = unsafe {
-        AXUIElementCopyParameterizedAttributeNames(ele.as_concrete_TypeRef(), &mut names)
-    };
-    if err != kAXErrorSuccess || names.is_null() {
-        return [
-            kAXErrorAttributeUnsupported,
-            kAXErrorNotImplemented,
-            kAXErrorParameterizedAttributeUnsupported,
-        ]
-        .contains(&err);
-    }
-    let names = unsafe { CFArray::<CFString>::wrap_under_create_rule(names) };
-    !names
-        .iter()
-        .any(|name| *name == kAXAttributedStringForRangeParameterizedAttribute)
 }
 
 /// Reads a C struct out of an `AXValue`, or `None` when the cast fails.

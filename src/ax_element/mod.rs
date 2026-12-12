@@ -3,8 +3,8 @@ mod element;
 mod target;
 mod traverse;
 
+pub(crate) use attribute::TextChannel;
 pub use attribute::{GetAttribute, SetAttribute};
-pub(crate) use attribute::{TextChannel, can_set_plain_text_value};
 pub use element::{ElementCache, ElementKind, ElementOfInterest, ThreadSafeElement};
 pub use target::CompiledTarget;
 pub use traverse::traverse;

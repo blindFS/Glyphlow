@@ -30,8 +30,6 @@ pub enum ElementKind {
         /// Where the piece starts in the element's text, in UTF-16 units — the
         /// coordinates `AXBoundsForRange` uses.
         context_offset: usize,
-        /// Whether this text still comes from the element's value.
-        source_backed: bool,
         /// Whether this piece was picked in place, so a later split of it may be
         /// placed on screen again.
         in_place: bool,
@@ -77,20 +75,6 @@ impl ElementOfInterest {
     /// units into the source element's text. `in_place` records whether the pick
     /// was drawn on screen, which decides whether a later split may be too.
     pub fn set_text_piece(&mut self, text: String, offset: usize, in_place: bool) {
-        self.set_text_context(text, offset, in_place, self.is_source_text());
-    }
-
-    pub(crate) fn set_detached_text(&mut self, text: String) {
-        self.set_text_context(text, 0, false, false);
-    }
-
-    fn set_text_context(
-        &mut self,
-        text: String,
-        offset: usize,
-        in_place: bool,
-        source_backed: bool,
-    ) {
         let (element, role) = match &self.kind {
             ElementKind::Standard { element, role } => (Some(element.clone()), *role),
             ElementKind::TextPiece { element, role, .. } => (element.clone(), *role),
@@ -100,18 +84,9 @@ impl ElementOfInterest {
             element,
             role,
             context_offset: offset,
-            source_backed,
             in_place,
         };
         self.context = Some(text);
-    }
-
-    pub(crate) fn is_source_text(&self) -> bool {
-        match &self.kind {
-            ElementKind::Standard { .. } => true,
-            ElementKind::TextPiece { source_backed, .. } => *source_backed,
-            ElementKind::Pseudo => false,
-        }
     }
 
     /// Where this selection's text starts in its source element's text, in
@@ -537,22 +512,5 @@ mod tests {
 
         assert_eq!(element.context_offset(), 7);
         assert!(!element.splits_in_place());
-    }
-
-    #[test]
-    fn split_external_text_stays_detached_from_its_element() {
-        let mut element = ElementOfInterest::new(
-            AXUIElement::system_wide(),
-            Some("alpha beta".into()),
-            RoleOfInterest::TextField,
-            Frame::default(),
-        );
-        element.set_text_piece("beta".into(), 6, false);
-        assert!(element.is_source_text());
-
-        element.set_detached_text("some output".into());
-        element.set_text_piece("output".into(), 5, false);
-        assert!(!element.is_source_text());
-        assert!(element.element().is_some());
     }
 }

@@ -404,7 +404,7 @@ impl AppEngine {
     /// (clipboard contents, an external action's output).
     pub(super) fn update_selected_text_and_show_menu(&mut self, new_text: String) {
         if let Some(selected) = self.selected.as_mut() {
-            selected.set_detached_text(new_text);
+            selected.set_text_piece(new_text, 0, false);
         }
         self.show_element_menu(RoleOfInterest::PseudoText);
     }
