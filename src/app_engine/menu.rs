@@ -167,7 +167,7 @@ impl AppEngine {
         &'a self,
         scope: MenuScope,
         prefix: &'a str,
-    ) -> impl Iterator<Item = MenuRow<'a>> + Clone + 'a {
+    ) -> impl Iterator<Item = MenuRow<'a>> + 'a {
         let offers_workflows = scope.offers_workflows();
         let workflows = self
             .config
@@ -221,8 +221,8 @@ impl AppEngine {
         builtins
             .chain(text_actions)
             .chain(editor)
-            .chain(workflows)
             .filter(move |row| row.key.starts_with(prefix))
+            .chain(workflows)
     }
 
     /// A character typed while a menu is up.
@@ -235,20 +235,25 @@ impl AppEngine {
 
         self.menu_prefix.push(key_char);
 
-        // One filtered row list serves both the decision and the drawing, and it
-        // is dropped before the prefix is touched: it borrows `self`.
         let (action, reachable) = {
-            let mut rows = self.menu_rows(scope, &self.menu_prefix);
-
-            // Exact before prefix: a row whose key is the prefix itself owns it,
-            // even when a longer row starts with the same keys. The cost is that
-            // a key which is a proper prefix of another's cannot be reached; no
-            // menu ships such a pair.
-            match rows.clone().find(|row| row.key == self.menu_prefix) {
-                Some(row) => (Some(row.action), true),
-                None if drawn => (None, self.show_menu_rows(scope, &self.menu_prefix, rows)),
-                None => (None, rows.next().is_some()),
+            let mut partial_rows = Vec::new();
+            let mut reachable = false;
+            // An exact key owns the prefix even if a longer key appears first.
+            let action = self.menu_rows(scope, &self.menu_prefix).find_map(|row| {
+                if row.key == self.menu_prefix {
+                    return Some(row.action);
+                }
+                reachable = true;
+                if drawn {
+                    partial_rows.push(row);
+                }
+                None
+            });
+            if action.is_none() && drawn {
+                self.set_mode(Mode::Menu(scope));
+                self.draw_menu_rows(scope, &self.menu_prefix, &partial_rows);
             }
+            (action, reachable)
         };
 
         match action {

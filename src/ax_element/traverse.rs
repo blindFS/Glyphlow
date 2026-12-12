@@ -52,7 +52,7 @@ impl WalkState {
 /// down; `window_frame` narrows at window-ish nodes, which is what tells Electron
 /// content scrolled out of view apart from content outside the window.
 fn traverse_elements(
-    ts_elem: ThreadSafeElement,
+    element: &AXUIElement,
     parent_frame: &Frame,
     window_frame: &Frame,
     target: &Target,
@@ -63,7 +63,6 @@ fn traverse_elements(
     if state.should_stop() {
         return;
     }
-    let element = &ts_elem.0;
     let Some(ele_fp) = ElementBasicAttributes::from(element) else {
         return;
     };
@@ -131,7 +130,7 @@ fn traverse_elements(
                     })
                 {
                     traverse_elements(
-                        ThreadSafeElement(child.to_owned()),
+                        &child,
                         &child_fp.frame.unwrap_or(*parent_frame),
                         window_frame,
                         target,
@@ -335,10 +334,8 @@ fn traverse_elements(
             if *child == *element {
                 continue;
             }
-            let safe_child = ThreadSafeElement(child.to_owned());
-
             traverse_elements(
-                safe_child,
+                &child,
                 &new_frame,
                 &window_frame,
                 target,
@@ -362,7 +359,7 @@ pub fn traverse(
 ) {
     autoreleasepool(|_| {
         traverse_elements(
-            root,
+            &root.0,
             &parent_frame,
             &window_frame,
             &target,

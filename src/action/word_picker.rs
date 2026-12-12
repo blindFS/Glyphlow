@@ -44,7 +44,8 @@ pub(crate) struct WordPicker {
     matched: Vec<usize>,
     /// Where `raw` starts in the source element's text, in UTF-16 units.
     context_offset: usize,
-    pub in_place: bool,
+    /// Width of the narrowest word when all words have on-screen frames.
+    min_word_width: Option<f64>,
 }
 
 impl WordPicker {
@@ -78,9 +79,9 @@ impl WordPicker {
         }
 
         let context_offset = element.map_or(0, ElementOfInterest::context_offset);
-        let in_place = element.is_some_and(|element| {
-            element.splits_in_place() && place_words(element, &text, &mut words, screen_frame)
-        });
+        let min_word_width = element
+            .filter(|element| element.splits_in_place())
+            .and_then(|element| place_words(element, &text, &mut words, screen_frame));
 
         let word_picker = Self {
             raw: text,
@@ -89,15 +90,19 @@ impl WordPicker {
             digits,
             matched: Vec::new(),
             context_offset,
-            in_place,
+            min_word_width,
         };
 
-        if !in_place {
+        if !word_picker.in_place() {
             let (msg, _) = word_picker.menu_string(None, "", "");
             drawer.draw_menu(&msg, theme);
         }
 
         word_picker
+    }
+
+    pub(crate) fn in_place(&self) -> bool {
+        self.min_word_width.is_some()
     }
 
     /// The frames of the words, when [`Self::in_place`] holds.
@@ -130,16 +135,8 @@ impl WordPicker {
     /// piling their hints up. The result is clamped to the configured font and
     /// to `MIN_HINT_FONT_SIZE`, so a word with no width still gets a legible font.
     pub(crate) fn hint_font_size(&self, theme: &GlyphlowTheme) -> Option<f64> {
-        if !self.in_place {
-            return None;
-        }
+        let min_width = self.min_word_width?;
         let configured = theme.hint_font.pointSize();
-        let min_width = self
-            .words
-            .iter()
-            .filter_map(|word| word.frame)
-            .map(|frame| frame.size().0)
-            .fold(f64::INFINITY, f64::min);
         let margins = theme.hint_margin_size as f64 * 2.0;
         let label_width = configured * self.digits.max(1) as f64 * 0.8;
 
@@ -334,7 +331,8 @@ impl<'a> Utf16Cursor<'a> {
     }
 }
 
-/// Place every word on screen, or leave them all unplaced.
+/// Place every word on screen and return the narrowest width, or leave the
+/// words unplaced.
 ///
 /// In place needs **all** words to have a real, distinct rectangle: a missing one
 /// cannot be picked, and two sharing one would stack their hints.
@@ -343,10 +341,10 @@ fn place_words(
     text: &str,
     words: &mut [Word],
     screen_frame: &Frame,
-) -> bool {
+) -> Option<f64> {
     if words.is_empty() {
         log::info!("Word picker: the text has no words to split; falling back to the menu.");
-        return false;
+        return None;
     }
 
     let Some(ax) = element.element() else {
@@ -354,7 +352,7 @@ fn place_words(
             "Word picker: the source is synthetic text with no AX element, so {} word(s) cannot be placed; falling back to the menu.",
             words.len()
         );
-        return false;
+        return None;
     };
 
     let mut frames = Vec::with_capacity(words.len());
@@ -366,20 +364,20 @@ fn place_words(
             log::info!(
                 "Word picker: AX could not place word {idx} `{word_text}` (range {location}..+{length}); falling back to the menu."
             );
-            return false;
+            return None;
         };
         let Some(visible) = frame.intersect(screen_frame) else {
             log::info!(
                 "Word picker: word {idx} `{word_text}` at {frame:?} is outside the screen {screen_frame:?}; falling back to the menu."
             );
-            return false;
+            return None;
         };
         let (w, h) = visible.size();
         if w <= 0.0 || h <= 0.0 {
             log::info!(
                 "Word picker: word {idx} `{word_text}` at {frame:?} has no visible area {visible:?}; falling back to the menu."
             );
-            return false;
+            return None;
         }
         frames.push(frame);
     }
@@ -390,13 +388,22 @@ fn place_words(
             &text[words[first].text.clone()],
             &text[words[second].text.clone()]
         );
-        return false;
+        return None;
     }
 
-    for (word, frame) in words.iter_mut().zip(frames) {
-        word.frame = Some(frame);
-    }
-    true
+    Some(set_word_frames(words, frames))
+}
+
+/// Record the validated placements and measure the narrowest word.
+fn set_word_frames(words: &mut [Word], frames: impl IntoIterator<Item = Frame>) -> f64 {
+    words
+        .iter_mut()
+        .zip(frames)
+        .map(|(word, frame)| {
+            word.frame = Some(frame);
+            frame.size().0
+        })
+        .fold(f64::INFINITY, f64::min)
 }
 
 /// The first pair of frames that coincide, with both indices.
@@ -436,11 +443,15 @@ fn multilingual_split(input: &str) -> Vec<Range<usize>> {
 
 /// The whitespace-delimited byte ranges of `input`.
 fn token_ranges(input: &str) -> impl Iterator<Item = Range<usize>> + '_ {
-    input.split_whitespace().map(|token| {
-        // `token` is a slice of `input`, so this difference is its byte offset.
-        let start = token.as_ptr() as usize - input.as_ptr() as usize;
-        start..start + token.len()
-    })
+    input
+        .split_whitespace()
+        .map(|token| byte_range(input, token))
+}
+
+/// The byte range of `part`, a slice of `input`.
+fn byte_range(input: &str, part: &str) -> Range<usize> {
+    let start = part.as_ptr() as usize - input.as_ptr() as usize;
+    start..start + part.len()
 }
 
 /// Push the runs of characters that [`is_cjk`] agrees on in `range`, in order.
@@ -460,21 +471,11 @@ fn push_script_runs(input: &str, range: Range<usize>, runs: &mut Vec<Range<usize
 
 /// Split `range` at its ASCII punctuation, which is dropped.
 fn punctuation_runs(input: &str, range: Range<usize>) -> Vec<Range<usize>> {
-    let mut runs = Vec::new();
-    let mut piece: Option<Range<usize>> = None;
-    for (i, c) in input[range.clone()].char_indices() {
-        let start = range.start + i;
-        if c.is_ascii_punctuation() {
-            runs.extend(piece.take());
-        } else {
-            match &mut piece {
-                Some(piece) => piece.end = start + c.len_utf8(),
-                None => piece = Some(start..start + c.len_utf8()),
-            }
-        }
-    }
-    runs.extend(piece);
-    runs
+    input[range]
+        .split(|c: char| c.is_ascii_punctuation())
+        .filter(|part| !part.is_empty())
+        .map(|part| byte_range(input, part))
+        .collect()
 }
 
 /// Split `range` into ASCII runs, each non-ASCII character a word of its own.
@@ -631,9 +632,11 @@ mod tests {
         #[case] expected: Option<f64>,
     ) {
         let mut picker = picker_with(&["a", "b"], &[]);
-        picker.in_place = true;
-        picker.words[0].frame = Some(Frame::new(0.0, 0.0, min_width, 20.0));
-        picker.words[1].frame = Some(Frame::new(0.0, 0.0, 100.0, 20.0));
+        let frames = [
+            Frame::new(0.0, 0.0, 100.0, 20.0),
+            Frame::new(0.0, 0.0, min_width, 20.0),
+        ];
+        picker.min_word_width = Some(set_word_frames(&mut picker.words, frames));
 
         assert_eq!(picker.hint_font_size(&GlyphlowTheme::default()), expected);
     }
@@ -652,7 +655,8 @@ mod tests {
         };
 
         let mut picker = picker_with(&["a"], &[]);
-        picker.words[0].frame = Some(Frame::new(0.0, 0.0, 0.0, 20.0));
+        let frame = Frame::new(0.0, 0.0, 0.0, 20.0);
+        picker.min_word_width = Some(set_word_frames(&mut picker.words, [frame]));
 
         assert_eq!(picker.hint_font_size(&theme), None);
     }
@@ -665,9 +669,7 @@ mod tests {
             Frame::new(50.0, 0.0, 100.0, 20.0),
             Frame::new(0.0, 30.0, 40.0, 50.0),
         ];
-        for (word, frame) in picker.words.iter_mut().zip(frames) {
-            word.frame = Some(frame);
-        }
+        picker.min_word_width = Some(set_word_frames(&mut picker.words, frames));
 
         assert_eq!(
             picker.select_range(2, 0),
@@ -724,7 +726,7 @@ mod tests {
             digits: 1,
             matched: matched.to_vec(),
             context_offset: 0,
-            in_place: false,
+            min_word_width: None,
         }
     }
 

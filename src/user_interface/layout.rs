@@ -5,7 +5,7 @@ use objc2::rc::Retained;
 use objc2_app_kit::NSFont;
 use objc2_core_foundation::CGSize;
 use objc2_core_graphics::CGMutablePath;
-use objc2_foundation::{NSPoint, NSRect, NSSize};
+use objc2_foundation::{NSMutableAttributedString, NSPoint, NSRect, NSSize};
 
 impl HintBox {
     /// Replaces the label and lays the box out to match.
@@ -21,7 +21,8 @@ impl HintBox {
         font: &NSFont,
     ) {
         self.label = label;
-        self.layout(overlay_frame, theme, font);
+        let attr_string = self.attributed_string(0, theme, font);
+        self.layout(&attr_string, overlay_frame, theme, font);
     }
     /// Size of the triangle pointing from the box at the element.
     fn geometry(font: &NSFont) -> (f64, f64) {
@@ -75,10 +76,15 @@ impl HintBox {
     /// Measure the label and place the box. The size cannot be derived from the
     /// digit count — a `W` is wider than an `I` — so this runs wherever the
     /// label changes, and never on a redraw.
-    pub(super) fn layout(&self, overlay_frame: &Frame, theme: &GlyphlowTheme, font: &NSFont) {
-        let attr_string = self.attributed_string(0, theme, font);
+    pub(super) fn layout(
+        &self,
+        attr_string: &Retained<NSMutableAttributedString>,
+        overlay_frame: &Frame,
+        theme: &GlyphlowTheme,
+        font: &NSFont,
+    ) {
         let (text_size, _) = estimate_frame_for_text(
-            &attr_string,
+            attr_string,
             (f64::MAX, f64::MAX), // No constraints for label
         );
 
@@ -125,7 +131,7 @@ impl HintBox {
         theme: &GlyphlowTheme,
         font: &NSFont,
     ) {
-        self.render(prefix_len, theme, font);
+        self.render(&self.attributed_string(prefix_len, theme, font));
         self.update_position(screen_frame, font);
         if prefix_len > 0
             && let Some(frame_layer) = &self.frame_layer

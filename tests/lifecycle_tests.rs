@@ -618,15 +618,16 @@ fn main() {
             ],
         ),
         Scenario {
-            name: "Scenario 22: The dashboard's `C` runs the row that applies, not the one behind it",
-            // The default config cannot catch this: its two `C` rows are ordered
-            // Copy (index 1, needs an Image) *before* Read Clipboard (index 7),
-            // so a key map that let the last insert win happened to keep the
-            // right row. A real config puts them the other way round, and then
-            // the last `C` — the one that needs an Image — owned the key. Such a
-            // row fails when it runs, and shows "Wrong key sequence".
+            name: "Scenario 22: The dashboard's `C` runs the applicable exact match",
             config: GlyphlowConfig {
                 workflows: vec![
+                    WorkFlow {
+                        display: "Longer Key".into(),
+                        key: "CC".into(),
+                        valid_app_ids: None,
+                        starting_role: RoleOfInterest::Any,
+                        actions: vec![],
+                    },
                     WorkFlow {
                         display: "Read Clipboard".into(),
                         key: "C".into(),
@@ -657,11 +658,11 @@ fn main() {
                 TestEvent::ExpectMode(Mode::Menu(MenuScope::Dashboard)),
                 TestEvent::ClearSignals,
                 TestEvent::ClearMessages,
-                // The key reaches the engine unresolved, and comes back as the
-                // row that applies: index 0, not the Copy behind it at 1.
+                // The longer key is offered first. Only Read Clipboard both
+                // matches the exact key and applies without an image.
                 TestEvent::PressKey(Key::KeyC),
                 TestEvent::ExpectSignal(AppSignal::MenuKey('C')),
-                TestEvent::ExpectSignal(AppSignal::RunWorkFlow(0)),
+                TestEvent::ExpectSignal(AppSignal::RunWorkFlow(1)),
                 TestEvent::ReleaseKey(Key::KeyC),
                 // The clipboard text being up for action is what proves the row
                 // ran: the shadowing one would have left the dashboard alone.
@@ -790,11 +791,8 @@ impl Run {
             tx.clone(),
         );
 
-        let sim_state = state.clone();
-        let sim_key_state = key_state.clone();
         let sim_processed = processed.clone();
         let sim_done = done.clone();
-        let sim_tx = tx.clone();
         let events = scenario.events;
 
         let sim = std::thread::spawn(move || {
@@ -808,21 +806,21 @@ impl Run {
                 let step = idx + 1;
                 match event {
                     TestEvent::PressKey(key) => {
-                        sim_key_state.lock().unwrap().key_down(&key);
-                        key_listener.key_down(key, &sim_state, &sim_key_state.lock().unwrap());
+                        key_state.lock().unwrap().key_down(&key);
+                        key_listener.key_down(key, &state, &key_state.lock().unwrap());
                     }
                     TestEvent::ReleaseKey(key) => {
-                        sim_key_state.lock().unwrap().key_up(&key);
+                        key_state.lock().unwrap().key_up(&key);
                     }
                     TestEvent::SetMode(mode) => {
-                        *sim_state.lock().unwrap() = mode;
+                        *state.lock().unwrap() = mode;
                     }
                     TestEvent::ExpectMode(expected_mode) => {
                         let start = std::time::Instant::now();
-                        let mut current_mode = *sim_state.lock().unwrap();
+                        let mut current_mode = *state.lock().unwrap();
                         while current_mode != expected_mode && start.elapsed() < wait_timeout {
                             std::thread::sleep(Duration::from_millis(10));
-                            current_mode = *sim_state.lock().unwrap();
+                            current_mode = *state.lock().unwrap();
                         }
                         assert_eq!(
                             current_mode, expected_mode,
@@ -898,8 +896,7 @@ impl Run {
                                 .count()
                         };
                         let before = handled();
-                        sim_tx
-                            .blocking_send(signal.clone())
+                        tx.blocking_send(signal.clone())
                             .expect("Failed to send signal to the engine");
                         // Wait for the engine to finish with it, so anything it
                         // produces — a notification, say — is already in place

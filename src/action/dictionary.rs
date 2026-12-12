@@ -140,23 +140,17 @@ struct LevelBlock {
     margin: usize,
 }
 
-/// The line the next text node would open, if it opens one.
-#[derive(Clone, Copy)]
-struct Pending {
-    /// A candidate has been seen and no text has followed it yet.
-    open: bool,
-    /// That line hangs one level to the left, like a sense number does.
-    hangs: bool,
+/// The indentation of a line waiting for its first text.
+enum IndentKind {
+    Plain,
+    Hanging,
 }
 
 /// Insert one marker per indent level. All original bytes are copied verbatim.
 fn indent_html(html: &str) -> String {
     let mut out = String::with_capacity(html.len() + 512);
     let mut stack: Vec<LevelBlock> = Vec::new();
-    let mut pending = Pending {
-        open: true,
-        hangs: false,
-    };
+    let mut pending = Some(IndentKind::Plain);
     let mut rest = html;
 
     loop {
@@ -201,10 +195,7 @@ fn indent_html(html: &str) -> String {
         if is_tag(name, "br") {
             // A `<br>` opens a plain line: it takes the enclosing margin but
             // does not hang, so `pending` must not inherit the one before it.
-            pending = Pending {
-                open: true,
-                hangs: false,
-            };
+            pending = Some(IndentKind::Plain);
             continue;
         }
         if !is_container(name) {
@@ -221,24 +212,24 @@ fn indent_html(html: &str) -> String {
         // really does is the importer's decision, so `strip_stray_indents`
         // removes the ones that did not.
         if levels.block || levels.margin > 0 || !is_tag(name, "span") {
-            pending = Pending {
-                open: true,
-                hangs: levels.x_xd0,
-            };
+            pending = Some(if levels.x_xd0 {
+                IndentKind::Hanging
+            } else {
+                IndentKind::Plain
+            });
         }
         stack.push(levels);
     }
 }
 
 /// Copy `text` through, opening a line with its indentation if it starts one.
-fn emit_text(out: &mut String, text: &str, stack: &[LevelBlock], pending: &mut Pending) {
-    if pending.open && !text.trim().is_empty() {
+fn emit_text(out: &mut String, text: &str, stack: &[LevelBlock], pending: &mut Option<IndentKind>) {
+    if let Some(indent) = pending.take_if(|_| !text.trim().is_empty()) {
         let mut level: usize = stack.iter().map(|open| open.margin).sum();
-        if pending.hangs || stack.last().is_some_and(|open| open.sn) {
+        if matches!(indent, IndentKind::Hanging) || stack.last().is_some_and(|open| open.sn) {
             level = level.saturating_sub(1);
         }
         out.extend(std::iter::repeat_n(INDENT_ENTITY, level));
-        pending.open = false;
     }
     out.push_str(text);
 }

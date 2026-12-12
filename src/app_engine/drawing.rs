@@ -12,6 +12,21 @@ use std::borrow::Cow;
 
 const MAX_TEXT_DISPLAY_LEN: usize = 30;
 
+pub(super) enum VisibleHints {
+    None,
+    One(usize),
+    Many,
+}
+
+impl VisibleHints {
+    pub(super) fn unique(self) -> Option<usize> {
+        match self {
+            Self::One(idx) => Some(idx),
+            Self::None | Self::Many => None,
+        }
+    }
+}
+
 /// The selection as one line of at most [`MAX_TEXT_DISPLAY_LEN`] characters plus an
 /// ellipsis.
 fn preview_line(text: &str) -> Cow<'_, str> {
@@ -107,12 +122,10 @@ impl AppEngine {
         });
     }
 
-    /// Show or hide the hint boxes, refresh their text and positions, and return
-    /// the source indices of the ones left visible.
-    pub(super) fn update_hints(&mut self) -> Vec<usize> {
-        let mut visible_indices = vec![];
+    /// Show or hide the hint boxes and report whether a unique hint remains.
+    pub(super) fn update_hints(&mut self) -> VisibleHints {
         if self.hint_boxes.is_empty() {
-            return visible_indices;
+            return VisibleHints::None;
         }
         let font = self.hint_font();
         let in_place = self.word_picking_in_place();
@@ -121,6 +134,7 @@ impl AppEngine {
         let search_pattern = search_regex(&self.search_prefix);
 
         autoreleasepool(|_| {
+            let mut visible_hints = VisibleHints::None;
             for hb in &mut self.hint_boxes {
                 let search_target = if in_place {
                     self.word_picker
@@ -141,36 +155,34 @@ impl AppEngine {
 
                 if visible {
                     hb.refresh(prefix_len, &self.overlay_frame, &self.config.theme, &font);
-                    visible_indices.push(hb.idx);
+                    visible_hints = match visible_hints {
+                        VisibleHints::None => VisibleHints::One(hb.idx),
+                        VisibleHints::One(_) | VisibleHints::Many => VisibleHints::Many,
+                    };
                 }
             }
 
-            if !self.is_searching && visible_indices.is_empty() {
+            if !self.is_searching && matches!(visible_hints, VisibleHints::None) {
                 let mut msg = MenuString::styled("Nothing matches, press ", MenuStyle::Header);
                 msg.push_styled(BACKSPACE_CHAR.encode_utf8(&mut [0; 4]), MenuStyle::Key)
                     .push_styled(" to go back", MenuStyle::Header);
                 self.notify_styled(msg, log::Level::Warn);
             }
-        });
-
-        visible_indices
+            visible_hints
+        })
     }
 
     /// The menu for `scope` around `prefix`, laid out from the rows it reaches.
     ///
     /// `None` when it reaches no row at all, which is the caller's cue that the
     /// key reached nothing.
-    fn menu_string<'a>(
+    fn menu_string(
         &self,
         scope: MenuScope,
         prefix: &str,
-        rows: impl Iterator<Item = MenuRow<'a>> + Clone,
+        rows: &[MenuRow<'_>],
     ) -> Option<MenuString> {
-        // The keys are aligned on the widest one, so the widest has to be known
-        // before the first row is written: the rows are read twice rather than
-        // collected. A duplicate key cannot widen the column, so only the drawing
-        // pass drops duplicates.
-        let key_width = rows.clone().map(|row| row.key.chars().count()).max()?;
+        let key_width = rows.iter().map(|row| row.key.chars().count()).max()?;
 
         let mut msg = MenuString::styled(scope.header(), MenuStyle::Header);
         if scope == MenuScope::Text
@@ -183,16 +195,13 @@ impl AppEngine {
 
         let prefix_len = prefix.chars().count();
         let mut claimed: Vec<&str> = Vec::new();
-        for row in rows.filter(|row| {
+        for row in rows {
             if claimed.contains(&row.key) {
                 log::debug!("Menu key `{}` of `{}` is shadowed", row.key, row.display);
-                false
             } else {
                 claimed.push(row.key);
-                true
+                msg.push_key_map_entry(row.key, row.display, prefix_len, key_width);
             }
-        }) {
-            msg.push_key_map_entry(row.key, row.display, prefix_len, key_width);
         }
         Some(msg)
     }
@@ -203,26 +212,16 @@ impl AppEngine {
 
     /// Draw `scope`'s menu around `prefix` and make it the current mode.
     pub(super) fn show_menu(&self, scope: MenuScope, prefix: &str) {
-        self.show_menu_rows(scope, prefix, self.menu_rows(scope, prefix));
+        self.set_mode(Mode::Menu(scope));
+        let rows: Vec<_> = self.menu_rows(scope, prefix).collect();
+        self.draw_menu_rows(scope, prefix, &rows);
     }
 
-    /// [`Self::show_menu`] over rows the caller already has.
-    ///
-    /// Returns whether `prefix` reaches any row, which is what decides if the key
-    /// that produced it is worth keeping.
-    pub(super) fn show_menu_rows<'a>(
-        &self,
-        scope: MenuScope,
-        prefix: &str,
-        rows: impl Iterator<Item = MenuRow<'a>> + Clone,
-    ) -> bool {
-        self.set_mode(Mode::Menu(scope));
+    pub(super) fn draw_menu_rows(&self, scope: MenuScope, prefix: &str, rows: &[MenuRow<'_>]) {
         let msg = self.menu_string(scope, prefix, rows);
-        let reachable = msg.is_some();
         if self.menu_visible(scope) {
             self.draw_menu(&msg.unwrap_or_else(wrong_key_menu_string));
         }
-        reachable
     }
 
     /// Draw the dashboard, refreshing the focused window first: the workflows it
@@ -236,7 +235,7 @@ impl AppEngine {
 
     /// Whether the split words can be drawn in place over the source text.
     pub(super) fn word_picking_in_place(&self) -> bool {
-        self.word_picker.as_ref().is_some_and(|wp| wp.in_place)
+        self.word_picker.as_ref().is_some_and(|wp| wp.in_place())
     }
 
     /// Turn the words of an in-place word picker into hint boxes, once.
