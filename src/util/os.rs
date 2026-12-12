@@ -2,8 +2,8 @@ use std::path::PathBuf;
 
 use accessibility::{AXUIElement, AXUIElementAttributes};
 use accessibility_sys::{
-    AXIsProcessTrustedWithOptions, AXUIElementCopyElementAtPosition, AXUIElementRef,
-    kAXPopoverRole, kAXTrustedCheckOptionPrompt,
+    AXIsProcessTrustedWithOptions, AXUIElementCopyElementAtPosition, AXUIElementGetPid,
+    AXUIElementRef, kAXErrorSuccess, kAXPopoverRole, kAXTrustedCheckOptionPrompt,
 };
 use core_foundation::{
     base::TCFType, boolean::CFBoolean, dictionary::CFDictionary, string::CFString,
@@ -73,6 +73,22 @@ impl AppWindowInfo {
             pid: -1,
             bundle_id,
         }
+    }
+
+    /// Resolve the writeback target even if another window was refreshed
+    /// after the selection was made.
+    pub(crate) fn is_electron_element(&self, element: &AXUIElement) -> bool {
+        let mut pid = 0;
+        let err = unsafe { AXUIElementGetPid(element.as_concrete_TypeRef(), &mut pid) };
+        if err != kAXErrorSuccess {
+            return false;
+        }
+        if pid == self.pid {
+            return self.is_electron;
+        }
+        NSRunningApplication::runningApplicationWithProcessIdentifier(pid)
+            .and_then(|app| check_is_electron_app(&app))
+            .unwrap_or(false)
     }
 }
 

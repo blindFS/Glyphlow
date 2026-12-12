@@ -2,10 +2,13 @@ use super::target::{CompiledTarget, matches_pattern};
 use crate::util::Frame;
 use accessibility::{AXAttribute, AXUIElement, AXUIElementAttributes};
 use accessibility_sys::{
-    AXUIElementCopyMultipleAttributeValues, AXUIElementCopyParameterizedAttributeValue,
-    AXValueCreate, AXValueGetValue, AXValueRef, kAXBoundsForRangeParameterizedAttribute,
-    kAXErrorSuccess, kAXHiddenAttribute, kAXPositionAttribute, kAXPressAction, kAXRoleAttribute,
-    kAXScrollBarRole, kAXSelectedTextAttribute, kAXSelectedTextRangeAttribute, kAXSizeAttribute,
+    AXUIElementCopyMultipleAttributeValues, AXUIElementCopyParameterizedAttributeNames,
+    AXUIElementCopyParameterizedAttributeValue, AXValueCreate, AXValueGetTypeID, AXValueGetValue,
+    AXValueRef, kAXAttributedStringForRangeParameterizedAttribute,
+    kAXBoundsForRangeParameterizedAttribute, kAXErrorAttributeUnsupported, kAXErrorNotImplemented,
+    kAXErrorParameterizedAttributeUnsupported, kAXErrorSuccess, kAXHiddenAttribute,
+    kAXPositionAttribute, kAXPressAction, kAXRoleAttribute, kAXScrollBarRole,
+    kAXSelectedTextAttribute, kAXSelectedTextRangeAttribute, kAXSizeAttribute, kAXValueAttribute,
     kAXValueTypeCFRange, kAXValueTypeCGPoint, kAXValueTypeCGRect, kAXValueTypeCGSize,
 };
 use core_foundation::{
@@ -487,14 +490,60 @@ impl TextChannel {
     pub(crate) fn write(self, ele: &AXUIElement, location: isize, length: isize, text: &str) {
         match self {
             Self::SelectedText => {
-                ele.set_selected_range(location, length);
-                ele.set_selected_text(text);
+                if ele.set_selected_range(location, length)
+                    && selected_range_matches(ele, location, length)
+                {
+                    ele.set_selected_text(text);
+                }
             }
             Self::ReplaceRange => {
                 ele.replace_text_in_range(location, length, text);
             }
         }
     }
+}
+
+fn selected_range_matches(ele: &AXUIElement, location: isize, length: isize) -> bool {
+    let attr = AXAttribute::<CFType>::new(&CFString::new(kAXSelectedTextRangeAttribute));
+    let Ok(value) = ele.attribute(&attr) else {
+        return false;
+    };
+    let mut range = CFRange::init(0, 0);
+    let read = unsafe {
+        value.type_of() == AXValueGetTypeID()
+            && AXValueGetValue(
+                value.as_CFTypeRef().cast_mut().cast(),
+                kAXValueTypeCFRange,
+                (&raw mut range).cast(),
+            )
+    };
+    read && range == CFRange::init(location, length)
+}
+
+/// Whole-value writes are a fallback for writable values without advertised
+/// attributed text. An inconclusive capability check leaves the value alone.
+pub(crate) fn can_set_plain_text_value(ele: &AXUIElement) -> bool {
+    let value = AXAttribute::<CFType>::new(&CFString::new(kAXValueAttribute));
+    if !ele.is_settable(&value).unwrap_or(false) {
+        return false;
+    }
+
+    let mut names: CFArrayRef = std::ptr::null();
+    let err = unsafe {
+        AXUIElementCopyParameterizedAttributeNames(ele.as_concrete_TypeRef(), &mut names)
+    };
+    if err != kAXErrorSuccess || names.is_null() {
+        return [
+            kAXErrorAttributeUnsupported,
+            kAXErrorNotImplemented,
+            kAXErrorParameterizedAttributeUnsupported,
+        ]
+        .contains(&err);
+    }
+    let names = unsafe { CFArray::<CFString>::wrap_under_create_rule(names) };
+    !names
+        .iter()
+        .any(|name| *name == kAXAttributedStringForRangeParameterizedAttribute)
 }
 
 /// Reads a C struct out of an `AXValue`, or `None` when the cast fails.

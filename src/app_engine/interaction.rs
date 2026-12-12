@@ -292,8 +292,7 @@ impl AppEngine {
                 }
             }
             TextAction::Editor => {
-                self.editing = self.selected.clone();
-                if let Err(e) = self.open_editor(&text) {
+                if let Err(e) = self.edit_selected_text(&text) {
                     self.notify_then_deactivate(
                         &format!("Failed to open editor: {e}"),
                         Level::Error,
@@ -405,7 +404,7 @@ impl AppEngine {
     /// (clipboard contents, an external action's output).
     pub(super) fn update_selected_text_and_show_menu(&mut self, new_text: String) {
         if let Some(selected) = self.selected.as_mut() {
-            selected.set_text_piece(new_text, 0, false);
+            selected.set_detached_text(new_text);
         }
         self.show_element_menu(RoleOfInterest::PseudoText);
     }

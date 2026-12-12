@@ -113,11 +113,9 @@ impl AppEngine {
                     self.resume_or_deactivate();
                 }
                 Target::Edit => {
-                    self.editing = Some(eoi.clone());
-                    // Focused before editing to increase the success rate
-                    self.focus_on_element(element);
-                    let text = context.as_deref().unwrap_or_default();
-                    match self.open_editor(text) {
+                    let element = element.clone();
+                    let text = context.clone().unwrap_or_default();
+                    match self.edit_field(element, text) {
                         Ok(_) => {
                             self.set_mode(Mode::Idle);
                             self.selected = None;
