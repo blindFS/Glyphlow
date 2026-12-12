@@ -292,8 +292,7 @@ impl AppEngine {
                 }
             }
             TextAction::Editor => {
-                self.editing = self.selected.clone();
-                if let Err(e) = self.open_editor(&text) {
+                if let Err(e) = self.edit_selected_text(&text) {
                     self.notify_then_deactivate(
                         &format!("Failed to open editor: {e}"),
                         Level::Error,

@@ -437,7 +437,7 @@ impl AppEngine {
     pub(super) fn handle_file_update(&mut self, pb: PathBuf) {
         if pb == self.temp_file {
             if let Ok(new_text) = std::fs::read_to_string(&self.temp_file) {
-                self.update_editing_text(new_text.trim_end_matches('\n').into());
+                self.update_editing_text(new_text);
             }
             return;
         }

@@ -3,10 +3,11 @@ use crate::util::Frame;
 use accessibility::{AXAttribute, AXUIElement, AXUIElementAttributes};
 use accessibility_sys::{
     AXUIElementCopyMultipleAttributeValues, AXUIElementCopyParameterizedAttributeValue,
-    AXValueCreate, AXValueGetValue, AXValueRef, kAXBoundsForRangeParameterizedAttribute,
-    kAXErrorSuccess, kAXHiddenAttribute, kAXPositionAttribute, kAXPressAction, kAXRoleAttribute,
-    kAXScrollBarRole, kAXSelectedTextAttribute, kAXSelectedTextRangeAttribute, kAXSizeAttribute,
-    kAXValueTypeCFRange, kAXValueTypeCGPoint, kAXValueTypeCGRect, kAXValueTypeCGSize,
+    AXValueCreate, AXValueGetTypeID, AXValueGetValue, AXValueRef,
+    kAXBoundsForRangeParameterizedAttribute, kAXErrorSuccess, kAXHiddenAttribute,
+    kAXPositionAttribute, kAXPressAction, kAXRoleAttribute, kAXScrollBarRole,
+    kAXSelectedTextAttribute, kAXSelectedTextRangeAttribute, kAXSizeAttribute, kAXValueTypeCFRange,
+    kAXValueTypeCGPoint, kAXValueTypeCGRect, kAXValueTypeCGSize,
 };
 use core_foundation::{
     array::{CFArray, CFArrayRef},
@@ -476,25 +477,38 @@ pub(crate) enum TextChannel {
 }
 
 impl TextChannel {
-    pub(crate) fn other(self) -> Self {
-        match self {
-            Self::SelectedText => Self::ReplaceRange,
-            Self::ReplaceRange => Self::SelectedText,
-        }
-    }
-
     /// Apply one edit through this channel; the app may still ignore it.
     pub(crate) fn write(self, ele: &AXUIElement, location: isize, length: isize, text: &str) {
         match self {
             Self::SelectedText => {
-                ele.set_selected_range(location, length);
-                ele.set_selected_text(text);
+                if ele.set_selected_range(location, length)
+                    && selected_range_matches(ele, location, length)
+                {
+                    ele.set_selected_text(text);
+                }
             }
             Self::ReplaceRange => {
                 ele.replace_text_in_range(location, length, text);
             }
         }
     }
+}
+
+fn selected_range_matches(ele: &AXUIElement, location: isize, length: isize) -> bool {
+    let attr = AXAttribute::<CFType>::new(&CFString::new(kAXSelectedTextRangeAttribute));
+    let Ok(value) = ele.attribute(&attr) else {
+        return false;
+    };
+    let mut range = CFRange::init(0, 0);
+    let read = unsafe {
+        value.type_of() == AXValueGetTypeID()
+            && AXValueGetValue(
+                value.as_CFTypeRef().cast_mut().cast(),
+                kAXValueTypeCFRange,
+                (&raw mut range).cast(),
+            )
+    };
+    read && range == CFRange::init(location, length)
 }
 
 /// Reads a C struct out of an `AXValue`, or `None` when the cast fails.

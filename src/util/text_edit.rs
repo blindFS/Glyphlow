@@ -1,223 +1,125 @@
-/// A replacement in UTF-16 units, the unit accessibility ranges use.
+use std::ops::Range;
+
+/// A replacement in UTF-16 units, in the coordinates of the original text.
 pub(crate) struct TextEdit {
     pub(crate) location: isize,
     pub(crate) length: isize,
     pub(crate) replacement: String,
 }
 
-/// The differing middle after trimming the common head and tail.
-struct Changed {
-    /// Byte offset both sides share, since the head is identical.
-    start: usize,
-    old_end: usize,
-    new_end: usize,
-    /// UTF-16 offset where the middle starts.
-    units: usize,
-}
-
-fn changed_middle(old: &str, new: &str) -> Changed {
-    let suffix: usize = old
-        .chars()
-        .rev()
-        .zip(new.chars().rev())
-        .take_while(|(a, b)| a == b)
-        .map(|(c, _)| c.len_utf8())
-        .sum();
-
-    // Equal chars have equal widths, so `suffix` fits both sides. Clamping by
-    // it stops the head and tail from overlapping.
-    let limit = old.len().min(new.len()) - suffix;
-    let mut start = 0;
-    let mut units = 0;
-    for ((i, a), (_, b)) in old.char_indices().zip(new.char_indices()) {
-        if a != b || i + a.len_utf8() > limit {
-            break;
-        }
-        start = i + a.len_utf8();
-        units += a.len_utf16();
-    }
-
-    Changed {
-        start,
-        old_end: old.len() - suffix,
-        new_end: new.len() - suffix,
-        units,
-    }
-}
-
-/// Minimal edits turning `old` into `new`, in ascending UTF-16 order.
-/// Apply back-to-front so earlier offsets stay valid.
+/// Find changed lines, then narrow each line hunk to changed character runs.
 pub(crate) fn text_edits(old: &str, new: &str) -> Vec<TextEdit> {
-    let mid = changed_middle(old, new);
-    let old_mid = &old[mid.start..mid.old_end];
-    let new_mid = &new[mid.start..mid.new_end];
-
-    if old_mid.is_empty() {
-        return if new_mid.is_empty() {
-            Vec::new()
-        } else {
-            vec![TextEdit {
-                location: mid.units as isize,
-                length: 0,
-                replacement: new_mid.into(),
-            }]
-        };
-    }
-    // A pure deletion, or a middle too big to diff: replace it wholesale.
-    if new_mid.is_empty() || old_mid.chars().count() + new_mid.chars().count() > MAX_DIFF_CHARS {
-        return vec![TextEdit {
-            location: mid.units as isize,
-            length: old_mid.encode_utf16().count() as isize,
-            replacement: new_mid.into(),
-        }];
-    }
-
-    let before: Vec<char> = old_mid.chars().collect();
-    let after: Vec<char> = new_mid.chars().collect();
+    // Cap the number of ranged writes in a single pass.
+    const MAX_EDITS: usize = 256;
+    let before: Vec<_> = old.split_inclusive('\n').collect();
+    let after: Vec<_> = new.split_inclusive('\n').collect();
+    let old_bytes = boundaries(&before);
+    let new_bytes = boundaries(&after);
     let mut edits = Vec::new();
-    let mut units = mid.units;
-    let mut done = 0;
-    diff(&before, &after, |(start, end, new_start, new_end)| {
-        // Ranges ascend, so this walk is linear overall.
-        units += before[done..start]
-            .iter()
-            .map(|c| c.len_utf16())
-            .sum::<usize>();
-        let location = units;
-        units += before[start..end]
-            .iter()
-            .map(|c| c.len_utf16())
-            .sum::<usize>();
-        done = end;
-        edits.push(TextEdit {
-            location: location as isize,
-            length: (units - location) as isize,
-            replacement: after[new_start..new_end].iter().collect(),
+    let mut old_byte = 0;
+    let mut offset = 0;
+
+    changed_ranges(&before, &after, 1, |old_range, new_range| {
+        let start = old_bytes[old_range.start];
+        offset += old[old_byte..start].encode_utf16().count() as isize;
+        old_byte = start;
+
+        let before: Vec<_> = old[start..old_bytes[old_range.end]].chars().collect();
+        let after: Vec<_> = new[new_bytes[new_range.start]..new_bytes[new_range.end]]
+            .chars()
+            .collect();
+        let mut location = offset;
+        let mut done = 0;
+        changed_ranges(&before, &after, 3, |old_range, new_range| {
+            location += utf16_len(&before[done..old_range.start]);
+            let length = utf16_len(&before[old_range.clone()]);
+            edits.push(TextEdit {
+                location,
+                length,
+                replacement: after[new_range].iter().collect(),
+            });
+            location += length;
+            done = old_range.end;
         });
     });
-    edits
+    if edits.len() <= MAX_EDITS {
+        return edits;
+    }
+    let before: Vec<_> = old.chars().collect();
+    let after: Vec<_> = new.chars().collect();
+    let (old_range, new_range) = changed_middle(&before, &after);
+    vec![TextEdit {
+        location: utf16_len(&before[..old_range.start]),
+        length: utf16_len(&before[old_range]),
+        replacement: after[new_range].iter().collect(),
+    }]
 }
 
-const MAX_DIFF_CHARS: usize = 8000;
-const MAX_DIFF_COST: usize = 256;
-
-type CharEdit = (usize, usize, usize, usize);
-
-#[derive(Clone, Copy)]
-enum Step {
-    Equal(usize),
-    Delete,
-    Insert,
+fn boundaries(lines: &[&str]) -> Vec<usize> {
+    let mut offset = 0;
+    std::iter::once(0)
+        .chain(lines.iter().map(|line| {
+            offset += line.len();
+            offset
+        }))
+        .collect()
 }
 
-/// Myers' shortest edit script as `(old_start, old_end, new_start, new_end)`
-/// char ranges, or one whole replacement past the cost cap. Ranges arrive in
-/// ascending order, so the caller needs no intermediate buffer.
-fn diff(a: &[char], b: &[char], mut emit: impl FnMut(CharEdit)) {
-    let (n, m) = (a.len(), b.len());
-    // `k = x - y` only ever reaches `±d`, and `d` is capped, so the row is
-    // `2 * cap + 3` wide instead of `2 * (n + m) + 1`.
-    let cap = (n + m).min(MAX_DIFF_COST);
-    let offset = cap + 1;
-    let stride = 2 * cap + 3;
-    let mut v = vec![0isize; stride];
-    // One row per edit distance, recorded before the row is computed.
-    // Reserving up front avoids the doubling spike of growing into it.
-    let mut trace = Vec::with_capacity((cap + 1) * stride);
-    let mut found = false;
+fn utf16_len(chars: &[char]) -> isize {
+    chars.iter().map(|ch| ch.len_utf16() as isize).sum()
+}
 
-    for d in 0..=cap {
-        trace.extend_from_slice(&v);
-        let di = d as isize;
-        let mut k = -di;
-        while k <= di {
-            let idx = (offset as isize + k) as usize;
-            let mut x = if k == -di || (k != di && v[idx - 1] < v[idx + 1]) {
-                v[idx + 1]
-            } else {
-                v[idx - 1] + 1
-            };
-            let mut y = x - k;
-            while (x as usize) < n && (y as usize) < m && a[x as usize] == b[y as usize] {
-                x += 1;
-                y += 1;
-            }
-            v[idx] = x;
-            if x as usize == n && y as usize == m {
-                found = true;
-                break;
-            }
-            k += 2;
-        }
-        if found {
-            break;
-        }
+/// Emit changed ranges between equal stretches, from left to right.
+fn changed_ranges<T: Eq>(
+    before: &[T],
+    after: &[T],
+    anchor_len: usize,
+    mut emit: impl FnMut(Range<usize>, Range<usize>),
+) {
+    let (old_middle, new_middle) = changed_middle(before, after);
+    let before = &before[..old_middle.end];
+    let after = &after[..new_middle.end];
+    let (mut old, mut new) = (old_middle.start, new_middle.start);
+    while old < before.len() || new < after.len() {
+        let (old_tail, new_tail) = (&before[old..], &after[new..]);
+        let (skip_old, skip_new) =
+            next_anchor(old_tail, new_tail, anchor_len).unwrap_or((old_tail.len(), new_tail.len()));
+        emit(old..old + skip_old, new..new + skip_new);
+        let equal = common_prefix(&old_tail[skip_old..], &new_tail[skip_new..]);
+        old += skip_old + equal;
+        new += skip_new + equal;
     }
-    if !found {
-        emit((0, n, 0, m));
-        return;
-    }
+}
 
-    let at = |d: usize, k: isize| trace[d * stride + (offset as isize + k) as usize];
-    let (mut x, mut y) = (n as isize, m as isize);
-    let mut steps = Vec::new();
-    for d in (0..trace.len() / stride).rev() {
-        let k = x - y;
-        let di = d as isize;
-        let insert = k == -di || (k != di && at(d, k - 1) < at(d, k + 1));
-        let prev_k = if insert { k + 1 } else { k - 1 };
-        let prev_x = at(d, prev_k);
-        // Where the snake after this edit starts.
-        let snake_x = if d == 0 {
-            0
-        } else if insert {
-            prev_x
-        } else {
-            prev_x + 1
-        };
-        if x > snake_x {
-            steps.push(Step::Equal((x - snake_x) as usize));
-        }
-        if d > 0 {
-            steps.push(if insert { Step::Insert } else { Step::Delete });
-        }
-        x = prev_x;
-        y = prev_x - prev_k;
-    }
-
-    let (mut old_pos, mut new_pos) = (0, 0);
-    let (mut pending_old, mut pending_new) = (0, 0);
-    // The trailing `Equal(0)` flushes a script that ends on a change.
-    for step in steps
-        .into_iter()
+fn changed_middle<T: Eq>(before: &[T], after: &[T]) -> (Range<usize>, Range<usize>) {
+    let head = common_prefix(before, after);
+    let tail = before[head..]
+        .iter()
         .rev()
-        .chain(std::iter::once(Step::Equal(0)))
-    {
-        match step {
-            Step::Equal(len) => {
-                if pending_old > 0 || pending_new > 0 {
-                    emit((
-                        old_pos - pending_old,
-                        old_pos,
-                        new_pos - pending_new,
-                        new_pos,
-                    ));
-                    pending_old = 0;
-                    pending_new = 0;
-                }
-                old_pos += len;
-                new_pos += len;
-            }
-            Step::Delete => {
-                pending_old += 1;
-                old_pos += 1;
-            }
-            Step::Insert => {
-                pending_new += 1;
-                new_pos += 1;
+        .zip(after[head..].iter().rev())
+        .take_while(|(a, b)| a == b)
+        .count();
+    (head..before.len() - tail, head..after.len() - tail)
+}
+
+fn common_prefix<T: Eq>(before: &[T], after: &[T]) -> usize {
+    before.iter().zip(after).take_while(|(a, b)| a == b).count()
+}
+
+/// Find the closest equal run within a bounded window after a mismatch.
+fn next_anchor<T: Eq>(before: &[T], after: &[T], len: usize) -> Option<(usize, usize)> {
+    const LOOKAHEAD: usize = 128;
+    let old_limit = before.len().checked_sub(len)?.min(LOOKAHEAD);
+    let new_limit = after.len().checked_sub(len)?.min(LOOKAHEAD);
+    for skipped in 1..=old_limit + new_limit {
+        for old in skipped.saturating_sub(new_limit)..=skipped.min(old_limit) {
+            let new = skipped - old;
+            if before[old..old + len] == after[new..new + len] {
+                return Some((old, new));
             }
         }
     }
+    None
 }
 
 #[cfg(test)]
@@ -271,6 +173,7 @@ mod text_edit_tests {
     #[case::insert_middle("ac", "abc", vec![(1, 0, "b")])]
     #[case::prepend("ab", "Xab", vec![(0, 0, "X")])]
     #[case::append("ab", "abX", vec![(2, 0, "X")])]
+    #[case::append_repeat("ab", "abab", vec![(2, 0, "ab")])]
     #[case::delete_middle("abc", "ac", vec![(1, 1, "")])]
     #[case::trailing_delete("abc", "ab", vec![(2, 1, "")])]
     #[case::replace_middle("abc", "aXc", vec![(1, 1, "X")])]
@@ -282,7 +185,7 @@ mod text_edit_tests {
     #[case::replace_astral("a🦀b", "a🌏b", vec![(1, 2, "🌏")])]
     #[case::delete_astral("a🦀b", "ab", vec![(1, 2, "")])]
     #[case::insert_after_astral("🦀x", "🦀Xx", vec![(2, 0, "X")])]
-    fn emits_minimal_edits_in_utf16_units(
+    fn emits_simple_edits_in_utf16_units(
         #[case] old: &str,
         #[case] new: &str,
         #[case] expected: Vec<(isize, isize, &str)>,
@@ -313,9 +216,9 @@ mod text_edit_tests {
     }
 
     #[test]
-    fn over_the_char_cap_collapses_to_one_replacement() {
-        let old = "a".repeat(MAX_DIFF_CHARS + 1);
-        let new = "b".repeat(MAX_DIFF_CHARS + 1);
+    fn entirely_changed_text_is_one_replacement() {
+        let old = "a".repeat(8001);
+        let new = "b".repeat(8001);
         let edits = text_edits(&old, &new);
         assert_eq!(edits.len(), 1);
         assert_eq!(edits[0].location, 0);
@@ -323,12 +226,36 @@ mod text_edit_tests {
         assert_eq!(apply(&old, &edits), new);
     }
 
-    #[test]
-    fn over_the_cost_cap_collapses_to_one_replacement() {
-        let old = "a".repeat(300);
-        let new = "b".repeat(300);
+    #[rstest]
+    #[case::many_lines("🦀 unchanged line\n")]
+    #[case::one_long_line("🦀 unchanged chunk ")]
+    fn large_middle_keeps_unchanged_text(#[case] middle: &str) {
+        let middle = middle.repeat(334);
+        let old = format!("a\n{middle}b");
+        let new = format!("A\n{middle}B");
         let edits = text_edits(&old, &new);
-        assert_eq!(edits.len(), 1, "600 substitutions exceed MAX_DIFF_COST");
+        let end = old.encode_utf16().count() as isize - 1;
+        assert_eq!(tuples(&edits), vec![(0, 1, "A"), (end, 1, "B")]);
+        assert_eq!(apply(&old, &edits), new);
+    }
+
+    #[test]
+    fn long_replacements_keep_unchanged_lines_between_them() {
+        let old = format!("{}\nkeep this line\n{}", "a".repeat(300), "z".repeat(300));
+        let new = format!("{}\nkeep this line\nZ", "b".repeat(300));
+        let edits = text_edits(&old, &new);
+        assert_eq!(edits.len(), 2);
+        assert_eq!(edits[0].length, 300);
+        assert_eq!(edits[1].length, 300);
+        assert_eq!(apply(&old, &edits), new);
+    }
+
+    #[test]
+    fn dense_changes_do_not_generate_hundreds_of_writes() {
+        let old = "before 🦀 keep\n".repeat(300);
+        let new = "after 🦀 keep\n".repeat(300);
+        let edits = text_edits(&old, &new);
+        assert_eq!(edits.len(), 1);
         assert_eq!(apply(&old, &edits), new);
     }
 

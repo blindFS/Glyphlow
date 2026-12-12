@@ -15,6 +15,7 @@ use std::{
 use tokio::sync::mpsc::Sender;
 
 use click::ClickModifiers;
+use editing::EditingSession;
 use grid::GridSession;
 use selection::MultiSelection;
 
@@ -61,9 +62,8 @@ pub struct AppEngine {
     pub(super) config_displaced: Option<AppOverride>,
     pub(super) hint_width: u32,
     pub(super) selected: Option<ElementOfInterest>,
-    /// Keep track of editing element,
-    /// so that we can use other glyphlow actions while editing
-    pub(super) editing: Option<ElementOfInterest>,
+    /// Keep the editor's writeback target while other Glyphlow actions run.
+    editing: Option<EditingSession>,
     /// For editing element text values
     pub(super) temp_file: PathBuf,
     pub(super) signal_sender: Sender<AppSignal>,
