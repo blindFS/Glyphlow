@@ -479,13 +479,6 @@ pub(crate) enum TextChannel {
 }
 
 impl TextChannel {
-    pub(crate) fn other(self) -> Self {
-        match self {
-            Self::SelectedText => Self::ReplaceRange,
-            Self::ReplaceRange => Self::SelectedText,
-        }
-    }
-
     /// Apply one edit through this channel; the app may still ignore it.
     pub(crate) fn write(self, ele: &AXUIElement, location: isize, length: isize, text: &str) {
         match self {

@@ -12,119 +12,106 @@ use std::{borrow::Cow, io};
 pub(super) struct EditingSession {
     element: AXUIElement,
     is_electron: bool,
-    selection: Option<SelectionSpan>,
+    scope: TextScope,
     synced_file: Option<String>,
 }
 
-/// The surrounding text anchors this selection across saves, including when a
-/// save changes the selection's length or leaves it empty.
-struct SelectionSpan {
+/// Empty boundaries and no last fragment represent the whole field.
+#[derive(Default)]
+struct TextScope {
     before: String,
-    current: String,
     after: String,
-    offset: isize,
+    last_fragment: Option<String>,
 }
 
-impl SelectionSpan {
-    fn new(value: &str, offset: usize, selected: &str) -> Option<Self> {
+impl TextScope {
+    fn selection(value: &str, mut offset: usize, text: &str) -> Option<Self> {
         let mut start = 0;
-        let mut remaining = offset;
         for ch in value.chars() {
-            if remaining == 0 {
+            if offset == 0 {
                 break;
             }
-            remaining = remaining.checked_sub(ch.len_utf16())?;
+            offset = offset.checked_sub(ch.len_utf16())?;
             start += ch.len_utf8();
         }
-        if remaining != 0 {
+        if offset != 0 {
             return None;
         }
-        let (before, tail) = value.split_at(start);
+        let (before, rest) = value.split_at(start);
         Some(Self {
             before: before.into(),
-            current: selected.into(),
-            after: tail.strip_prefix(selected)?.into(),
-            offset: offset as isize,
+            after: rest.strip_prefix(text)?.into(),
+            last_fragment: Some(text.into()),
         })
     }
 
-    fn text_in<'a>(&self, value: &'a str) -> Result<&'a str, &'static str> {
+    fn text<'a>(&self, value: &'a str) -> Result<&'a str, &'static str> {
         value
             .strip_prefix(&self.before)
-            .and_then(|tail| tail.strip_suffix(&self.after))
-            .ok_or(
-                "The source text changed outside the selection. Reopen the editor from the field.",
-            )
+            .and_then(|rest| rest.strip_suffix(&self.after))
+            .ok_or("The text surrounding the selection changed in the app.")
+    }
+
+    fn observe<'a>(&mut self, value: &'a str) -> Result<&'a str, &'static str> {
+        let text = self.text(value)?;
+        if let Some(last) = &mut self.last_fragment {
+            last.clear();
+            last.push_str(text);
+        }
+        Ok(text)
     }
 }
 
 impl EditingSession {
     fn sync(&mut self, file: String) -> Result<(), &'static str> {
-        // The file watcher also sees our initial write and can report the same
-        // editor save more than once.
-        if self.synced_file.as_deref() == Some(&file) {
+        // The watcher also reports our initial write and duplicate events.
+        if self.synced_file.as_deref() == Some(file.as_str()) {
             return Ok(());
         }
         self.synced_file = None;
-        self.write_text(file.trim_end_matches('\n'))?;
+        self.apply(file.trim_end_matches('\n'))?;
         self.synced_file = Some(file);
         Ok(())
     }
 
-    fn write_text(&mut self, text: &str) -> Result<(), &'static str> {
+    fn apply(&mut self, desired: &str) -> Result<(), &'static str> {
         let element = &self.element;
+        let scope = &mut self.scope;
         let current = read_text(element);
-        let scope = self.selection.as_mut();
-        if let Some(span) = scope.as_ref() {
-            let value = current
-                .as_deref()
-                .ok_or("Could not read the selected field.")?;
-            if span.text_in(value)? != span.current {
-                return Err(
-                    "The selected text changed in the app. Reopen the editor from the field.",
-                );
-            }
-        }
-
-        if !self.is_electron
-            && let Some(value) = &current
+        let fragment = current
+            .as_deref()
+            .map(|value| scope.text(value))
+            .transpose()?;
+        if let Some(last) = scope.last_fragment.as_deref()
+            && fragment != Some(last)
         {
-            let first = if element.is_selected_text_settable() {
-                TextChannel::SelectedText
-            } else {
-                TextChannel::ReplaceRange
-            };
-            match apply_ranged_edits(
+            return Err("The selected text changed or could not be read.");
+        }
+        if fragment == Some(desired) {
+            return Ok(());
+        }
+        if !self.is_electron
+            && let Some(current) = &current
+            && apply_ranged_edits(
                 scope,
-                value,
-                text,
-                first,
+                current,
+                desired,
+                element.is_selected_text_settable(),
                 || read_text(element),
                 |channel, edit| {
                     channel.write(element, edit.location, edit.length, &edit.replacement);
                 },
-            )? {
-                RangedOutcome::Complete => return Ok(()),
-                RangedOutcome::Partial => {
-                    return Err("The app applied only part of the editor save.");
-                }
-                RangedOutcome::NoChange => {}
-            }
+            )?
+        {
+            return Ok(());
         }
 
         if !self.is_electron && !can_set_plain_text_value(element) {
             return Err("The app could not apply the editor save while preserving formatting.");
         }
-        let scope = self.selection.as_mut();
-        let replacement = match &scope {
-            Some(span) => CFString::new(&format!("{}{text}{}", span.before, span.after)),
-            None => CFString::new(text),
-        };
-        if current.as_deref().is_some_and(|value| replacement == value) {
-            return Ok(());
-        }
+        let replacement = CFString::new(&format!("{}{desired}{}", scope.before, scope.after));
         if current.is_some() && read_text(element) != current {
-            return Err("The field changed during writeback. Save again to retry.");
+            return Err("The field changed during editor writeback.");
         }
         element.set_value(replacement.as_CFType()).map_err(|e| {
             log::debug!("AXValue write failed: {e}");
@@ -132,10 +119,7 @@ impl EditingSession {
         })?;
         if current.is_some() {
             let after = read_text(element).ok_or("Could not verify the editor save.")?;
-            if let Some(span) = scope {
-                span.current = span.text_in(&after)?.to_owned();
-            }
-            if replacement != after.as_str() {
+            if scope.observe(&after)? != desired {
                 return Err("The app did not apply the editor save in full.");
             }
         }
@@ -151,57 +135,38 @@ fn read_text(element: &AXUIElement) -> Option<String> {
         .map(|value| value.to_string())
 }
 
-#[derive(Debug, PartialEq, Eq)]
-enum RangedOutcome {
-    Complete,
-    NoChange,
-    Partial,
-}
-
+/// Returns false if both attempts leave the original value unchanged.
 fn apply_ranged_edits(
-    mut scope: Option<&mut SelectionSpan>,
+    scope: &mut TextScope,
     current: &str,
     desired: &str,
-    first: TextChannel,
+    prefer_selection: bool,
     mut read: impl FnMut() -> Option<String>,
     mut write: impl FnMut(TextChannel, TextEdit),
-) -> Result<RangedOutcome, &'static str> {
-    let mut value = Cow::Borrowed(current);
-    let offset = scope.as_ref().map_or(0, |span| span.offset);
-    let mut progressed = false;
-    for channel in [first, first.other()] {
-        let current = match &scope {
-            Some(span) => span.text_in(&value)?,
-            None => &value,
-        };
-        if current == desired {
-            return Ok(RangedOutcome::Complete);
-        }
-        for mut edit in text_edits(current, desired).into_iter().rev() {
+) -> Result<bool, &'static str> {
+    let mut latest = Cow::Borrowed(current);
+    let offset = scope.before.encode_utf16().count() as isize;
+    let mut channels = [TextChannel::SelectedText, TextChannel::ReplaceRange];
+    if !prefer_selection {
+        channels.reverse();
+    }
+    for channel in channels {
+        let fragment = scope.text(&latest)?;
+        for mut edit in text_edits(fragment, desired).into_iter().rev() {
             edit.location += offset;
             write(channel, edit);
         }
         let after = read().ok_or("Could not verify the editor save.")?;
-        let text = match &mut scope {
-            Some(span) => {
-                let text = span.text_in(&after)?;
-                span.current = text.to_owned();
-                text
-            }
-            None => &after,
-        };
-        if text == desired {
-            return Ok(RangedOutcome::Complete);
+        if scope.observe(&after)? == desired {
+            return Ok(true);
         }
-        progressed |= text != current;
-        // Readback gives the other channel the offsets for the remaining edits.
-        value = Cow::Owned(after);
+        // Diff from actual readback in case the first channel partially worked.
+        latest = Cow::Owned(after);
     }
-    Ok(if progressed {
-        RangedOutcome::Partial
-    } else {
-        RangedOutcome::NoChange
-    })
+    if latest != current {
+        return Err("The app applied only part of the editor save.");
+    }
+    Ok(false)
 }
 
 impl AppEngine {
@@ -216,44 +181,35 @@ impl AppEngine {
     pub(super) fn edit_field(&mut self, element: AXUIElement, fallback: String) -> io::Result<()> {
         self.focus_on_element(&element);
         let text = read_text(&element).unwrap_or(fallback);
-        let session = EditingSession {
-            is_electron: self.last_app_window_info.is_electron_element(&element),
-            element,
-            selection: None,
-            synced_file: Some(text.clone()),
-        };
-        self.open_editor(&text, Some(session))
+        self.open_editor(&text, Some((element, TextScope::default())))
     }
 
     pub(super) fn edit_selected_text(&mut self, text: &str) -> io::Result<()> {
-        let session = self.selected.as_ref().and_then(|selected| {
+        let target = self.selected.as_ref().and_then(|selected| {
             if selected.role() != RoleOfInterest::TextField || !selected.is_source_text() {
                 return None;
             }
             let element = selected.element()?;
             let value = read_text(element)?;
-            let selection = match &selected.kind {
+            let scope = match &selected.kind {
                 ElementKind::TextPiece { context_offset, .. } => {
-                    Some(SelectionSpan::new(&value, *context_offset, text)?)
+                    TextScope::selection(&value, *context_offset, text)?
                 }
-                _ if value == text => None,
+                _ if value == text => TextScope::default(),
                 _ => return None,
             };
             self.focus_on_element(element);
-            Some(EditingSession {
-                element: element.clone(),
-                is_electron: self.last_app_window_info.is_electron_element(element),
-                selection,
-                synced_file: Some(text.into()),
-            })
+            Some((element.clone(), scope))
         });
-        self.open_editor(text, session)
+        self.open_editor(text, target)
     }
 
-    /// Write `text` to the temp file and launch the editor on it.
-    ///
-    /// `{glyphlow_temp_file}` in the configured args is replaced with that path.
-    fn open_editor(&mut self, text: &str, session: Option<EditingSession>) -> io::Result<()> {
+    /// Seed the watched file and start a new editor session.
+    fn open_editor(
+        &mut self,
+        text: &str,
+        target: Option<(AXUIElement, TextScope)>,
+    ) -> io::Result<()> {
         let editor = self.config.editor.as_ref().ok_or_else(|| {
             io::Error::new(io::ErrorKind::NotFound, "No external editor is configured")
         })?;
@@ -262,10 +218,9 @@ impl AppEngine {
         })?;
 
         // A new launch reuses the watched file. Retire the previous target
-        // before any write that could be mistaken for a save to that target.
+        // before writing any text that could be mistaken for a save to it.
         self.editing = None;
         std::fs::write(&self.temp_file, text)?;
-
         let args = editor
             .args
             .iter()
@@ -273,7 +228,12 @@ impl AppEngine {
         let mut child = std::process::Command::new(&editor.command)
             .args(args)
             .spawn()?;
-        self.editing = session;
+        self.editing = target.map(|(element, scope)| EditingSession {
+            is_electron: self.last_app_window_info.is_electron_element(&element),
+            element,
+            scope,
+            synced_file: Some(text.into()),
+        });
 
         let sender = self.signal_sender.clone();
         std::thread::spawn(move || {
@@ -305,7 +265,7 @@ mod tests {
         let mut session = EditingSession {
             element: AXUIElement::system_wide(),
             is_electron: true,
-            selection: None,
+            scope: TextScope::default(),
             synced_file: Some(initial.clone()),
         };
         assert_eq!(session.sync(initial), Ok(()));
@@ -314,25 +274,25 @@ mod tests {
     #[test]
     fn selected_text_stays_scoped_through_repeated_saves() {
         let original = "🦀 alpha beta gamma";
-        let mut span = SelectionSpan::new(original, 9, "beta").unwrap();
+        let mut scope = TextScope::selection(original, 9, "beta").unwrap();
         let value = RefCell::new(original.to_owned());
 
         for text in ["beta", "🌏 longer", "", "beta again"] {
             let current = value.borrow().clone();
             let result = apply_ranged_edits(
-                Some(&mut span),
+                &mut scope,
                 &current,
                 text,
-                TextChannel::SelectedText,
+                true,
                 || Some(value.borrow().clone()),
                 |_, edit| apply(&mut value.borrow_mut(), edit),
             );
-            assert_eq!(result, Ok(RangedOutcome::Complete));
+            assert_eq!(result, Ok(true));
             assert_eq!(*value.borrow(), format!("🦀 alpha {text} gamma"));
-            assert_eq!(span.current, text);
+            assert_eq!(scope.last_fragment.as_deref(), Some(text));
         }
-        assert!(SelectionSpan::new(original, 1, "🦀").is_none());
-        assert!(span.text_in("🦀 beta again gamma").is_err());
+        assert!(TextScope::selection(original, 1, "🦀").is_none());
+        assert!(scope.text("🦀 beta again gamma").is_err());
     }
 
     #[test]
@@ -340,10 +300,10 @@ mod tests {
         let original = "alpha middle omega";
         let value = RefCell::new(original.to_owned());
         let result = apply_ranged_edits(
-            None,
+            &mut TextScope::default(),
             original,
             "++alpha middle OMEGA",
-            TextChannel::SelectedText,
+            true,
             || Some(value.borrow().clone()),
             |channel, edit| match channel {
                 TextChannel::SelectedText if edit.location == 0 => {
@@ -356,17 +316,17 @@ mod tests {
                 }
             },
         );
-        assert_eq!(result, Ok(RangedOutcome::Complete));
+        assert_eq!(result, Ok(true));
         assert_eq!(*value.borrow(), "++alpha middle OMEGA");
     }
 
     #[test]
     fn no_readback_prevents_replaying_the_edits() {
         let result = apply_ranged_edits(
-            None,
+            &mut TextScope::default(),
             "before",
             "after",
-            TextChannel::SelectedText,
+            true,
             || None,
             |channel, _| assert!(matches!(channel, TextChannel::SelectedText)),
         );
