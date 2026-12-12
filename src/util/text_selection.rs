@@ -20,13 +20,14 @@ fn estimate_font_height(s: &str, frame: &Frame) -> f64 {
 /// A heuristic: elements too far left or right of the two anchors are dropped
 /// rather than included.
 // TODO: languages that read from right to left
-pub fn select_text_range(
-    choices: &[(&str, Frame, bool)],
+pub(crate) fn select_text_range<'a, T>(
+    choices: &'a [T],
     idx1: usize,
     idx2: usize,
+    project: impl Fn(&'a T) -> (&'a str, &'a Frame, bool),
 ) -> Option<(String, Frame)> {
-    let (s1, frame1, _) = choices.get(idx1)?;
-    let (s2, frame2, _) = choices.get(idx2)?;
+    let (s1, frame1, _) = choices.get(idx1).map(&project)?;
+    let (s2, frame2, _) = choices.get(idx2).map(&project)?;
     let (s_frame, e_frame) = if frame1 < frame2 {
         (frame1, frame2)
     } else {
@@ -44,56 +45,52 @@ pub fn select_text_range(
 
     let mut within_y_range = choices
         .iter()
-        .filter(|(_, f, v)| {
-            if !*v {
-                return false;
+        .map(project)
+        .filter_map(|(text, frame, valid)| {
+            if !valid {
+                return None;
             }
-            if f >= s_frame && f <= e_frame {
-                return true;
+            if frame >= s_frame && frame <= e_frame {
+                return Some((text, frame));
             }
 
             // Fuzzy boundaries for elements on the same line as start or end
-            let is_on_s_line = (f.bottom_right.y - s_frame.bottom_right.y).abs() < y_thres;
-            let is_on_e_line = (f.bottom_right.y - e_frame.bottom_right.y).abs() < y_thres;
-
-            if is_on_s_line && is_on_e_line {
-                return f.top_left.x >= s_frame.top_left.x
-                    && f.top_left.x <= e_frame.bottom_right.x;
-            }
-            if is_on_s_line && f.top_left.x >= s_frame.top_left.x {
-                return true;
-            }
-            if is_on_e_line && f.top_left.x <= e_frame.bottom_right.x {
-                return true;
-            }
-            false
+            let is_on_s_line = (frame.bottom_right.y - s_frame.bottom_right.y).abs() < y_thres;
+            let is_on_e_line = (frame.bottom_right.y - e_frame.bottom_right.y).abs() < y_thres;
+            let after_start = frame.top_left.x >= s_frame.top_left.x;
+            let before_end = frame.top_left.x <= e_frame.bottom_right.x;
+            let included = if is_on_s_line && is_on_e_line {
+                after_start && before_end
+            } else {
+                (is_on_s_line && after_start) || (is_on_e_line && before_end)
+            };
+            included.then_some((text, frame))
         })
         .collect::<Vec<_>>();
 
     // Sort by Y strictly first (ensures total order)
-    within_y_range.sort_by_key(|(_, f, _)| *f);
+    within_y_range.sort_by_key(|(_, frame)| *frame);
 
     // Group into lines and sort each line by X to handle staggered Y
     let mut i = 0;
     while i < within_y_range.len() {
         let mut j = i + 1;
-        let (_, fi, _) = within_y_range[i];
+        let (_, fi) = within_y_range[i];
         while j < within_y_range.len() {
-            let (_, fj, _) = within_y_range[j];
+            let (_, fj) = within_y_range[j];
             if fj.bottom_right.y > fi.bottom_right.y + y_thres {
                 break;
             }
             j += 1;
         }
-        within_y_range[i..j]
-            .sort_by(|(_, f1, _), (_, f2, _)| f1.top_left.x.total_cmp(&f2.top_left.x));
+        within_y_range[i..j].sort_by(|(_, f1), (_, f2)| f1.top_left.x.total_cmp(&f2.top_left.x));
         i = j;
     }
 
     // Find the x_min from elements actually included
     let mut x_ranges = within_y_range
         .iter()
-        .map(|(_, f, _)| (f.top_left.x, f.bottom_right.x))
+        .map(|(_, f)| (f.top_left.x, f.bottom_right.x))
         .collect::<Vec<_>>();
     if x_ranges.is_empty() {
         return None;
@@ -116,7 +113,7 @@ pub fn select_text_range(
     let mut text = String::new();
     let mut last_y = s_frame.bottom_right.y;
 
-    for (s, f, _) in within_y_range.iter() {
+    for (s, f) in within_y_range {
         // Too far left/right
         if f.top_left.x > x_max + x_thres || f.bottom_right.x < x_min - x_thres {
             continue;
@@ -140,6 +137,10 @@ pub fn select_text_range(
 mod select_range_tests {
     use super::*;
 
+    fn project_choice<'a>(choice: &'a (&str, Frame, bool)) -> (&'a str, &'a Frame, bool) {
+        (choice.0, &choice.1, choice.2)
+    }
+
     fn make_choice(
         text: &str,
         x: f64,
@@ -162,7 +163,7 @@ mod select_range_tests {
         ];
 
         // Select from "Hello " to "Rust."
-        let (text, frame) = select_text_range(&choices, 0, 4).unwrap();
+        let (text, frame) = select_text_range(&choices, 0, 4, project_choice).unwrap();
 
         // `last_y` logic expects a newline when `top_left.y > last_y - 3.0`
         assert_eq!(text, "Hello world.\nThis is Rust.");
@@ -190,7 +191,7 @@ mod select_range_tests {
 
         // Select start to end of Column 1
         // Indices 0 and 1
-        let (text, _) = select_text_range(&choices, 0, 1).unwrap();
+        let (text, _) = select_text_range(&choices, 0, 1, project_choice).unwrap();
 
         // Should completely ignore Column 2
         assert_eq!(text, "Col1_L1 \nCol1_L2");
@@ -209,7 +210,7 @@ mod select_range_tests {
 
         // Select start to end of Column 2
         // Indices 2 and 3
-        let (text, _) = select_text_range(&choices, 2, 3).unwrap();
+        let (text, _) = select_text_range(&choices, 2, 3, project_choice).unwrap();
 
         // Should completely ignore Column 1
         assert_eq!(text, "Col2_L1\nCol2_L2");
@@ -224,8 +225,10 @@ mod select_range_tests {
         ];
 
         // User dragged from "End" (idx 2) backwards to "Start" (idx 0)
-        let (text_reverse, frame_reverse) = select_text_range(&choices, 2, 0).unwrap();
-        let (text_forward, frame_forward) = select_text_range(&choices, 0, 2).unwrap();
+        let (text_reverse, frame_reverse) =
+            select_text_range(&choices, 2, 0, project_choice).unwrap();
+        let (text_forward, frame_forward) =
+            select_text_range(&choices, 0, 2, project_choice).unwrap();
 
         // The output should be identical regardless of selection direction
         assert_eq!(text_reverse, text_forward);
@@ -241,9 +244,8 @@ mod select_range_tests {
             make_choice("Keep2", 90.0, 0.0, 30.0, 10.0, true),
         ];
 
-        let (text, _) = select_text_range(&choices, 0, 2).unwrap();
+        let (text, _) = select_text_range(&choices, 0, 2, project_choice).unwrap();
 
-        // The invisible element should be skipped during the `.filter(|(_, f, v)| *v ...)` step
         assert_eq!(text, "Keep1 Keep2");
     }
 
@@ -258,7 +260,7 @@ mod select_range_tests {
         ];
 
         // Select from "Start " (idx 1) to "End " (idx 3)
-        let (text, frame) = select_text_range(&choices, 1, 3).unwrap();
+        let (text, frame) = select_text_range(&choices, 1, 3, project_choice).unwrap();
 
         // It should ONLY include "Start ", "Middle ", and "End "
         assert_eq!(text, "Start Middle End ");
@@ -275,7 +277,7 @@ mod select_range_tests {
         let choices = vec![make_choice("Only", 0.0, 0.0, 40.0, 10.0, true)];
 
         // Out of bounds index
-        assert!(select_text_range(&choices, 0, 5).is_none());
+        assert!(select_text_range(&choices, 0, 5, project_choice).is_none());
     }
 
     #[test]

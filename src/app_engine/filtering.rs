@@ -12,12 +12,6 @@ use log::Level;
 const DEBOUNCE_TIMEOUT: u64 = 150;
 
 impl AppEngine {
-    /// The only visible hint, when the typed prefix is complete enough to act
-    /// on it.
-    fn sole_hint(&self, visible: &[usize]) -> Option<usize> {
-        (self.ready_for_unique() && visible.len() == 1).then(|| visible[0])
-    }
-
     pub(super) fn perform_ocr_on_frame(&mut self, frame: Frame) {
         self.drawer.clear_menus_instant();
         self.clear_cache();
@@ -258,8 +252,9 @@ impl AppEngine {
                 .filter(|_| self.ready_for_unique())
                 .and_then(|wp| wp.unambiguous_match(self.multi_selection.is_enabled()))
         } else {
-            let visible = self.update_hints();
-            self.sole_hint(&visible)
+            self.update_hints()
+                .unique()
+                .filter(|_| self.ready_for_unique())
         };
         if let Some(idx) = idx {
             match mode {

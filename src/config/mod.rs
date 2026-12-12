@@ -104,16 +104,11 @@ impl GlyphlowConfig {
             other.global_trigger_key = self.global_trigger_key.clone();
         }
 
-        match (self.editor.as_ref(), other.editor.as_ref()) {
-            (Some(e1), Some(e2)) if e1.key != e2.key => {
-                compatible = false;
-                other.editor = self.editor.clone();
-            }
-            (None, Some(_)) | (Some(_), None) => {
-                compatible = false;
-                other.editor = self.editor.clone();
-            }
-            _ => (),
+        if self.editor.as_ref().map(|editor| &editor.key)
+            != other.editor.as_ref().map(|editor| &editor.key)
+        {
+            compatible = false;
+            other.editor = self.editor.clone();
         }
 
         if keys_differ(&self.text_actions, &other.text_actions, |a| &a.key) {
@@ -159,7 +154,7 @@ impl GlyphlowConfig {
 /// Whether two lists bind their keys differently, which is what makes them
 /// impossible to swap in under a running key listener.
 fn keys_differ<T>(old: &[T], new: &[T], key: impl Fn(&T) -> &str) -> bool {
-    old.len() != new.len() || old.iter().zip(new).any(|(a, b)| key(a) != key(b))
+    old.iter().map(&key).ne(new.iter().map(&key))
 }
 
 /// Write `value` over `slot` when set, handing back what was there.

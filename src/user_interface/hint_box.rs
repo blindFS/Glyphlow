@@ -122,18 +122,17 @@ impl HintBox {
             .setShadowOffset(CGSize::new(0.0, SHADOW_OFFSET_Y));
         self.tri_layer.setFillColor(Some(bg_color));
 
-        self.render(0, theme, font);
-        self.layout(overlay_frame, theme, font);
+        let attr_string = self.attributed_string(0, theme, font);
+        self.render(&attr_string);
+        self.layout(&attr_string, overlay_frame, theme, font);
 
         if self.box_layer.superlayer().is_none() {
             root_layer.addSublayer(&self.box_layer);
         }
     }
-    /// The one place that builds the attributed string and hands it to the layer.
-    pub(super) fn render(&self, prefix_len: usize, theme: &GlyphlowTheme, font: &NSFont) {
-        let attr_string = self.attributed_string(prefix_len, theme, font);
+    pub(super) fn render(&self, attr_string: &NSMutableAttributedString) {
         unsafe {
-            self.text_layer.setString(Some(&attr_string));
+            self.text_layer.setString(Some(attr_string));
         }
     }
     pub fn set_opacity(&self, opacity: f32) {

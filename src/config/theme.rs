@@ -241,7 +241,7 @@ pub(super) mod vec_cgcolor_format {
         #[derive(Serialize)]
         struct Wrapper<'a>(#[serde(with = "cgcolor_format")] &'a CFRetained<CGColor>);
 
-        v.iter().map(Wrapper).collect::<Vec<_>>().serialize(s)
+        s.collect_seq(v.iter().map(Wrapper))
     }
 
     pub fn deserialize<'de, D>(d: D) -> Result<Vec<CFRetained<CGColor>>, D::Error>
