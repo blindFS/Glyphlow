@@ -1,5 +1,5 @@
 use super::target::{CompiledTarget, matches_pattern};
-use crate::util::Frame;
+use crate::{MenuString, MenuStyle, util::Frame};
 use accessibility::{AXAttribute, AXUIElement, AXUIElementAttributes};
 use accessibility_sys::{
     AXUIElementCopyMultipleAttributeValues, AXUIElementCopyParameterizedAttributeValue,
@@ -153,7 +153,8 @@ pub trait GetAttribute {
     /// text coordinates (UTF-16 units, as AX uses). `None` when the element does
     /// not answer `AXBoundsForRange` — most non-text elements, and some text ones.
     fn bounds_for_range(&self, location: usize, length: usize) -> Option<Frame>;
-    fn inspect(&self, bundle_id: &str) -> String;
+    /// Format the available accessibility attributes for the inspection menu.
+    fn inspect(&self, bundle_id: &str) -> MenuString;
     fn search_target(&self) -> String;
     fn is_clickable(&self) -> bool;
     fn has_children(&self) -> bool;
@@ -248,44 +249,50 @@ impl GetAttribute for AXUIElement {
         Some(Frame::from_cgrect(&rect))
     }
 
-    fn inspect(&self, bundle_id: &str) -> String {
+    fn inspect(&self, bundle_id: &str) -> MenuString {
         let Some(fp) = ElementBasicAttributes::from(self) else {
-            return "Unknown".into();
+            return MenuString::styled("Unknown", MenuStyle::Header);
         };
 
-        let mut msg = format!("App Bundle ID: {}\n", bundle_id);
+        let mut msg = MenuString::from("");
+        let mut field = |label: &str, value: &str| {
+            msg.push_styled(label, MenuStyle::Header)
+                .push(": ")
+                .push(value)
+                .push("\n");
+        };
 
-        msg.push_str(&format!("Role: {}\n", fp.role));
-
+        field("App Bundle ID", bundle_id);
+        field("Role", &fp.role);
         if let Ok(subrole) = self.subrole() {
-            msg.push_str(&format!("Subrole: {}\n", subrole));
+            field("Subrole", &subrole.to_string());
         }
 
         if let Some(f) = fp.frame {
             let CGPoint { x, y } = f.top_left;
-            msg.push_str(&format!("Pos: x: {x}, y: {y}\n"));
+            field("Pos", &format!("x: {x}, y: {y}"));
             let (w, h) = f.size();
-            msg.push_str(&format!("Size: width: {w}, height: {h}\n"));
+            field("Size", &format!("width: {w}, height: {h}"));
         }
 
         if let Ok(children) = self.children() {
-            msg.push_str(&format!("Children num: {}\n", children.len()));
+            field("Children num", &children.len().to_string());
         }
 
         if let Ok(t) = self.title() {
-            msg.push_str(&format!("Title: {t}\n"));
+            field("Title", &t.to_string());
         }
 
         if let Ok(l) = self.label_value() {
-            msg.push_str(&format!("Label: {l}\n"));
+            field("Label", &l.to_string());
         }
 
         if let Ok(d) = self.description() {
-            msg.push_str(&format!("Description: {d}\n"));
+            field("Description", &d.to_string());
         }
 
         if let Ok(v) = self.value() {
-            msg.push_str(&format!("Value: {v:?}\n"));
+            field("Value", &format!("{v:?}"));
         }
 
         msg
