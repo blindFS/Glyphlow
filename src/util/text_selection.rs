@@ -137,14 +137,8 @@ pub(crate) fn select_text_range<'a, T>(
 mod select_range_tests {
     use super::*;
 
-    fn select(
-        choices: &[(&str, Frame, bool)],
-        idx1: usize,
-        idx2: usize,
-    ) -> Option<(String, Frame)> {
-        select_text_range(choices, idx1, idx2, |(text, frame, valid)| {
-            (*text, frame, *valid)
-        })
+    fn project_choice<'a>(choice: &'a (&str, Frame, bool)) -> (&'a str, &'a Frame, bool) {
+        (choice.0, &choice.1, choice.2)
     }
 
     fn make_choice(
@@ -169,7 +163,7 @@ mod select_range_tests {
         ];
 
         // Select from "Hello " to "Rust."
-        let (text, frame) = select(&choices, 0, 4).unwrap();
+        let (text, frame) = select_text_range(&choices, 0, 4, project_choice).unwrap();
 
         // `last_y` logic expects a newline when `top_left.y > last_y - 3.0`
         assert_eq!(text, "Hello world.\nThis is Rust.");
@@ -197,7 +191,7 @@ mod select_range_tests {
 
         // Select start to end of Column 1
         // Indices 0 and 1
-        let (text, _) = select(&choices, 0, 1).unwrap();
+        let (text, _) = select_text_range(&choices, 0, 1, project_choice).unwrap();
 
         // Should completely ignore Column 2
         assert_eq!(text, "Col1_L1 \nCol1_L2");
@@ -216,7 +210,7 @@ mod select_range_tests {
 
         // Select start to end of Column 2
         // Indices 2 and 3
-        let (text, _) = select(&choices, 2, 3).unwrap();
+        let (text, _) = select_text_range(&choices, 2, 3, project_choice).unwrap();
 
         // Should completely ignore Column 1
         assert_eq!(text, "Col2_L1\nCol2_L2");
@@ -231,8 +225,10 @@ mod select_range_tests {
         ];
 
         // User dragged from "End" (idx 2) backwards to "Start" (idx 0)
-        let (text_reverse, frame_reverse) = select(&choices, 2, 0).unwrap();
-        let (text_forward, frame_forward) = select(&choices, 0, 2).unwrap();
+        let (text_reverse, frame_reverse) =
+            select_text_range(&choices, 2, 0, project_choice).unwrap();
+        let (text_forward, frame_forward) =
+            select_text_range(&choices, 0, 2, project_choice).unwrap();
 
         // The output should be identical regardless of selection direction
         assert_eq!(text_reverse, text_forward);
@@ -248,7 +244,7 @@ mod select_range_tests {
             make_choice("Keep2", 90.0, 0.0, 30.0, 10.0, true),
         ];
 
-        let (text, _) = select(&choices, 0, 2).unwrap();
+        let (text, _) = select_text_range(&choices, 0, 2, project_choice).unwrap();
 
         assert_eq!(text, "Keep1 Keep2");
     }
@@ -264,7 +260,7 @@ mod select_range_tests {
         ];
 
         // Select from "Start " (idx 1) to "End " (idx 3)
-        let (text, frame) = select(&choices, 1, 3).unwrap();
+        let (text, frame) = select_text_range(&choices, 1, 3, project_choice).unwrap();
 
         // It should ONLY include "Start ", "Middle ", and "End "
         assert_eq!(text, "Start Middle End ");
@@ -281,7 +277,7 @@ mod select_range_tests {
         let choices = vec![make_choice("Only", 0.0, 0.0, 40.0, 10.0, true)];
 
         // Out of bounds index
-        assert!(select(&choices, 0, 5).is_none());
+        assert!(select_text_range(&choices, 0, 5, project_choice).is_none());
     }
 
     #[test]
