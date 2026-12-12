@@ -122,15 +122,10 @@ pub(crate) fn get_dictionary_attributed_string(
     })
 }
 
-/// One level of indentation: `U+2003 EM SPACE`, one em wide by definition.
-const INDENT: char = '\u{2003}';
-
-/// `INDENT` as a numeric reference, so a record that never declares UTF-8 still
-/// imports it; written raw, its bytes come back as `â€ƒ`.
-const INDENT_ENTITY: &str = "&#8195;";
-
-/// `INDENT` as a UTF-16 unit, for scanning the imported text.
-const INDENT_UNIT: u16 = INDENT as u16;
+/// Reserve the noncharacter U+FDD0 for injected indents. A numeric reference
+/// survives import even when the record does not declare UTF-8.
+const INDENT_ENTITY: &str = "&#xFDD0;";
+const INDENT_UNIT: u16 = 0xfdd0;
 
 /// The block state of one open element, as far as indentation is concerned.
 #[derive(Clone, Copy, Default)]
@@ -154,7 +149,7 @@ struct Pending {
     hangs: bool,
 }
 
-/// Write the entry's indentation into its text, one em space per level.
+/// Insert one marker per indent level. All original bytes are copied verbatim.
 fn indent_html(html: &str) -> String {
     let mut out = String::with_capacity(html.len() + 512);
     let mut stack: Vec<LevelBlock> = Vec::new();
@@ -185,9 +180,11 @@ fn indent_html(html: &str) -> String {
         if !closing && (is_tag(name, "style") || is_tag(name, "script")) {
             // Copied verbatim: a stylesheet is full of `>` selectors, and its
             // text must not be indented.
-            let close = format!("</{name}");
-            let Some(end) = rest.find(&close) else {
-                return out;
+            let Some((end, _)) = rest
+                .match_indices("</")
+                .find(|&(i, _)| is_tag(tag_name(&rest[i..]), name))
+            else {
+                return html.to_owned();
             };
             out.push_str(&rest[..end]);
             rest = &rest[end..];
@@ -235,11 +232,7 @@ fn indent_html(html: &str) -> String {
 
 /// Copy `text` through, opening a line with its indentation if it starts one.
 fn emit_text(out: &mut String, text: &str, stack: &[LevelBlock], pending: &mut Pending) {
-    if text.trim().is_empty() {
-        out.push_str(text);
-        return;
-    }
-    if pending.open {
+    if pending.open && !text.trim().is_empty() {
         let mut level: usize = stack.iter().map(|open| open.margin).sum();
         if pending.hangs || stack.last().is_some_and(|open| open.sn) {
             level = level.saturating_sub(1);
@@ -291,6 +284,13 @@ fn strip_stray_indents(text: &NSMutableAttributedString) {
     for (start, len) in stray.into_iter().rev() {
         text.deleteCharactersInRange(NSRange::new(start, len));
     }
+    text.mutableString()
+        .replaceOccurrencesOfString_withString_options_range(
+            objc2_foundation::ns_string!("\u{fdd0}"),
+            objc2_foundation::ns_string!("\u{2003}"),
+            objc2_foundation::NSStringCompareOptions::LiteralSearch,
+            NSRange::new(0, text.length()),
+        );
 }
 
 /// The element name of `tag`, without the closing slash or any attributes.
@@ -392,10 +392,10 @@ fn color_rule(selectors: &[&str], color: &CFRetained<CGColor>) -> String {
     format!("{} {{ color: {color} !important; }}\n", all.join(", "))
 }
 
-/// `color` as `#rrggbb`, the form a stylesheet wants it in.
+/// `color` as CSS `#rrggbbaa`.
 fn hex(color: &CFRetained<CGColor>) -> String {
-    let (r, g, b, _) = cgcolor_to_rgba(color).unwrap_or((255, 255, 255, 255));
-    format!("#{r:02x}{g:02x}{b:02x}")
+    let (r, g, b, a) = cgcolor_to_rgba(color).unwrap_or((255, 255, 255, 255));
+    format!("#{r:02x}{g:02x}{b:02x}{a:02x}")
 }
 
 /// Converts an HTML string into an NSMutableAttributedString.
@@ -407,6 +407,7 @@ pub(crate) fn html_to_attributed_string(
     css: Option<&str>,
 ) -> Option<Retained<NSMutableAttributedString>> {
     let indented = indent_html(html);
+    let has_indents = indented.len() > html.len();
     let processed_html = match css {
         Some(css) => format!(
             "<html><meta charset=\"utf-8\" /><body>{}{}</body></html>",
@@ -419,17 +420,19 @@ pub(crate) fn html_to_attributed_string(
     let data = ns_html.dataUsingEncoding(NSUTF8StringEncoding)?;
 
     unsafe {
-        let values: [Retained<AnyObject>; 1] =
-            [NSString::from_str(&NSHTMLTextDocumentType.to_string()).into()];
-        let options =
-            NSDictionary::from_retained_objects(&[NSDocumentTypeDocumentAttribute], &values);
+        let options = NSDictionary::<_, AnyObject>::from_slices(
+            &[NSDocumentTypeDocumentAttribute],
+            &[NSHTMLTextDocumentType],
+        );
 
         let attr_str = NSMutableAttributedString::new();
         attr_str
             .readFromData_options_documentAttributes_error(&data, &options, None)
             .ok()?;
 
-        strip_stray_indents(&attr_str);
+        if has_indents {
+            strip_stray_indents(&attr_str);
+        }
         apply_line_spacing(&attr_str, NSRange::new(0, attr_str.length()));
 
         Some(attr_str)
@@ -440,6 +443,8 @@ pub(crate) fn html_to_attributed_string(
 mod tests {
     use super::*;
     use objc2_app_kit::{NSColor, NSForegroundColorAttributeName};
+
+    const INDENT: char = '\u{2003}';
 
     const DICTIONARY_HTML: &str = r#"
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -533,7 +538,7 @@ span.x_xd0 { display: block; margin-left: 1.0em; }
 
     /// A record that never declares a charset.
     const NO_CHARSET_HTML: &str = r#"
-<html><head><style>
+<html><head><STYLE>
 span.x_xd1 { display: block; margin-left: 0em; }
 span.x_xd1.hasSn { display: block; margin-left: 1.0em; }
 </style></head><body>
@@ -585,10 +590,10 @@ span.x_xd1.hasSn { display: block; margin-left: 1.0em; }
     /// The comparison is in sRGB: the theme's own `CGColor` is generic RGB, and
     /// `NSColor` equality does not convert between spaces.
     fn painted(attr: &NSMutableAttributedString, needle: &str, want: &CFRetained<CGColor>) -> bool {
-        let (r, g, b, _) = cgcolor_to_rgba(want).expect("a valid colour");
-        let channel = |c: u8| c as f64 / 255.0;
+        let (r, g, b, a) = cgcolor_to_rgba(want).expect("a valid colour");
+        let [r, g, b, a] = [r, g, b, a].map(|c| c as f64 / 255.0);
         let want: Retained<AnyObject> = Retained::into_super(Retained::into_super(
-            NSColor::colorWithSRGBRed_green_blue_alpha(channel(r), channel(g), channel(b), 1.0),
+            NSColor::colorWithSRGBRed_green_blue_alpha(r, g, b, a),
         ));
         unsafe { objc2::msg_send![&*colour(attr, needle), isEqual: &*want] }
     }
@@ -636,11 +641,13 @@ span.x_xd1.hasSn { display: block; margin-left: 1.0em; }
     }
 
     #[test]
-    fn test_no_indent_survives_without_a_stylesheet() {
+    fn test_only_generated_indents_are_removed_without_a_stylesheet() {
         // Nothing makes the level blocks break lines, so the entry is one
         // paragraph and every candidate indent is stray.
         let text = text_of(DICTIONARY_HTML);
         assert!(!text.contains(INDENT), "no indent should survive: {text:?}");
+        let html = r#"left<span class="hasSn">&emsp;right</span>"#;
+        assert_eq!(text_of(html), "left\u{2003}right");
     }
 
     #[test]
@@ -658,8 +665,7 @@ span.x_xd1.hasSn { display: block; margin-left: 1.0em; }
 
     #[test]
     fn test_indent_survives_without_a_charset_declaration() {
-        // A numeric reference imports as a real `U+2003` even when the record
-        // never says it is UTF-8; written raw, its bytes would spell `â€ƒ`.
+        // The numeric marker survives import, even with mixed-case style tags.
         assert_eq!(
             levels_of(NO_CHARSET_HTML),
             [0, 1],
@@ -701,7 +707,10 @@ span.x_xd1.hasSn { display: block; margin-left: 1.0em; }
     fn test_example_translation_is_not_painted_as_the_meaning() {
         // Both translations are `span.trans`; only the sense's is the entry's
         // meaning, and the example's own stays in the base colour.
-        let theme = GlyphlowTheme::default();
+        let theme = GlyphlowTheme {
+            menu_fg_color: CGColor::new_generic_rgb(0.5, 0.6, 0.7, 128.0 / 255.0),
+            ..GlyphlowTheme::default()
+        };
         for (html, sense, example) in [
             (DICTIONARY_HTML, "笔记本", "一台笔记本电脑"),
             (EXAMPLE_HTML, "筆記本", "一本新筆記本"),
