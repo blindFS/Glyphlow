@@ -130,12 +130,7 @@ impl Menu {
     }
 
     /// Shrink the font if the text does not fit `screen_frame`.
-    fn estimate_text_size(
-        &self,
-        screen_frame: &Frame,
-        theme: &GlyphlowTheme,
-        auto_resize: bool,
-    ) -> CGSize {
+    fn fitted_text_size(&self, screen_frame: &Frame, theme: &GlyphlowTheme) -> CGSize {
         let (width, height) = screen_frame.size();
         let (size, visible_len) = estimate_frame_for_text(&self.menu_string, (f64::MAX, f64::MAX));
         let shrinkage = (width / size.width)
@@ -144,9 +139,7 @@ impl Menu {
         let font = &theme.menu_font;
 
         // NOTE: if estimated size is too large, reduce font size and re-estimate
-        if auto_resize
-            && let Some(font_size) = shrink_font_size(shrinkage, font.pointSize(), MIN_FONT_SIZE)
-        {
+        if let Some(font_size) = shrink_font_size(shrinkage, font.pointSize(), MIN_FONT_SIZE) {
             unsafe {
                 self.menu_string.addAttribute_value_range(
                     NSFontAttributeName,
@@ -163,12 +156,11 @@ impl Menu {
 
     fn resize_and_show(
         &self,
+        size: CGSize,
         screen_frame: &Frame,
         overlay_frame: &Frame,
         theme: &GlyphlowTheme,
-        auto_resize: bool,
     ) {
-        let size = self.estimate_text_size(screen_frame, theme, auto_resize);
         let text_width = size.width + TEXT_WIDTH_SLACK;
         let margin = theme.menu_margin_size as f64;
         let box_width = text_width + (margin * 2.0);
@@ -227,7 +219,8 @@ impl Menu {
                 self.menu_string.mutableString().setString(&ns_string);
                 self.initialize_string_attributes(theme);
                 self.restyle(theme, &spans, &[]);
-                self.resize_and_show(screen_frame, overlay_frame, theme, true);
+                let size = self.fitted_text_size(screen_frame, theme);
+                self.resize_and_show(size, screen_frame, overlay_frame, theme);
                 self.drawn.set(Some(Drawn {
                     spans,
                     screen_frame: *screen_frame,
@@ -279,21 +272,21 @@ impl Menu {
         true
     }
 
-    /// Draw `attr_string`, shrinking the font if `auto_resize` is set.
+    /// Draw `attr_string` at its own font size so long entries can scroll.
     fn draw_attributed_string(
         &self,
         attr_string: Retained<NSMutableAttributedString>,
         screen_frame: &Frame,
         overlay_frame: &Frame,
         theme: &GlyphlowTheme,
-        auto_resize: bool,
     ) {
         autoreleasepool(|_| {
             // The whole string is replaced, so nothing from the last draw can be
             // reused.
             self.drawn.set(None);
             self.menu_string.setAttributedString(&attr_string);
-            self.resize_and_show(screen_frame, overlay_frame, theme, auto_resize);
+            let (size, _) = estimate_frame_for_text(&self.menu_string, (f64::MAX, f64::MAX));
+            self.resize_and_show(size, screen_frame, overlay_frame, theme);
         })
     }
 
@@ -315,7 +308,9 @@ pub struct UIDrawer {
     /// Useful for notification clearing
     notifications: Vec<(usize, Menu)>,
     next_notification_id: usize,
-    selected_frame: Retained<CALayer>,
+    frame_layer: Retained<CALayer>,
+    selected_frame: Cell<Option<Frame>>,
+    selection_anchor: Cell<Option<Frame>>,
     menu: Menu,
     search_bar: Menu,
 }
@@ -332,18 +327,19 @@ impl UIDrawer {
 
         let menu = Menu::new(theme);
         let search_bar = Menu::new(theme);
-        let selected_frame = CALayer::new();
-        selected_frame.setBorderWidth(BORDER_WIDTH);
-        selected_frame.setBorderColor(Some(&theme.hint_bg_color));
-        selected_frame.setZPosition(-1.0);
-        selected_frame.setHidden(true);
-
         let current_screen_frame = screen_frames.first().cloned().unwrap_or_default();
         let (x, y) = current_screen_frame.center();
         let middle = calibrated_origin(x, y, &overlay_frame);
         let middle_rect = NSRect::new(middle, NSSize::new(0.0, 0.0));
         menu.container.setFrame(middle_rect);
-        selected_frame.setFrame(middle_rect);
+
+        let frame_layer = CALayer::new();
+        frame_layer.setBorderWidth(BORDER_WIDTH);
+        frame_layer.setBorderColor(Some(&theme.hint_bg_color));
+        frame_layer.setZPosition(-1.0);
+        frame_layer.setHidden(true);
+        frame_layer.setFrame(middle_rect);
+        root.addSublayer(&frame_layer);
 
         let dummy_text = format!("/{}", "_".repeat(SEARCH_BAR_WIDTH));
         search_bar.draw(
@@ -354,7 +350,6 @@ impl UIDrawer {
         );
         search_bar.hide();
 
-        root.addSublayer(&selected_frame);
         root.addSublayer(&menu.container);
         root.addSublayer(&search_bar.container);
 
@@ -365,7 +360,9 @@ impl UIDrawer {
             screen_frames,
             notifications: vec![],
             next_notification_id: 0,
-            selected_frame,
+            frame_layer,
+            selected_frame: Cell::new(None),
+            selection_anchor: Cell::new(None),
             menu,
             search_bar,
         }
@@ -382,7 +379,7 @@ impl UIDrawer {
     }
 
     pub fn reload_theme(&mut self, new_theme: &GlyphlowTheme) {
-        self.selected_frame
+        self.frame_layer
             .setBorderColor(Some(&new_theme.hint_bg_color));
         self.menu.load_theme(new_theme);
         self.search_bar.load_theme(new_theme);
@@ -472,32 +469,43 @@ impl UIDrawer {
         }
     }
 
-    /// Draw `attr_string` in the menu, shrinking the font if `auto_resize` is
-    /// set.
+    /// Draw `attr_string` in the scrollable menu.
     pub fn draw_attributed_string(
         &self,
         theme: &GlyphlowTheme,
         attr_string: Retained<NSMutableAttributedString>,
-        auto_resize: bool,
     ) {
         self.menu.draw_attributed_string(
             attr_string,
             &self.current_screen_frame,
             &self.overlay_frame,
             theme,
-            auto_resize,
         );
         self.reposition_notifications();
     }
 
     pub fn draw_frame(&self, frame: &Frame) {
-        let x = frame.top_left.x;
-        let y = frame.bottom_right.y;
-        let origin = calibrated_origin(x, y, &self.overlay_frame);
-        let (w, h) = frame.size();
-        let frame = NSRect::new(origin, NSSize::new(w, h));
-        self.selected_frame.setFrame(frame);
-        self.selected_frame.setHidden(false);
+        self.selected_frame.set(Some(*frame));
+        self.update_selection_frame();
+    }
+
+    /// Show the anchor in place of the current selection while the range is open.
+    pub(crate) fn show_selection_anchor(&self, frame: Option<&Frame>) {
+        self.selection_anchor.set(frame.copied());
+        self.update_selection_frame();
+    }
+
+    fn update_selection_frame(&self) {
+        // Moving the same layer lets Core Animation carry the outline between picks.
+        let frame = self.selection_anchor.get().or(self.selected_frame.get());
+        if let Some(frame) = frame {
+            let origin =
+                calibrated_origin(frame.top_left.x, frame.bottom_right.y, &self.overlay_frame);
+            let (w, h) = frame.size();
+            self.frame_layer
+                .setFrame(NSRect::new(origin, NSSize::new(w, h)));
+        }
+        self.frame_layer.setHidden(frame.is_none());
     }
 
     pub fn notify(&mut self, theme: &GlyphlowTheme, msg: &MenuString) -> usize {
@@ -546,7 +554,9 @@ impl UIDrawer {
             self.menu.drawn.set(None);
             self.menu.hide();
             self.search_bar.hide();
-            self.selected_frame.setHidden(true);
+            self.selected_frame.set(None);
+            self.selection_anchor.set(None);
+            self.update_selection_frame();
             self.clear_notifications();
         }
         CATransaction::flush();

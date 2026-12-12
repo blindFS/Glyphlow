@@ -11,7 +11,6 @@ use objc2_quartz_core::{CALayer, CAShapeLayer, CATextLayer, kCAAlignmentCenter};
 
 /// One hint: the key label, the element frame it points at, and the layers that
 /// draw both.
-#[derive(Debug, Clone, PartialEq)]
 pub struct HintBox {
     pub label: String,
     pub(super) x: f64,
@@ -90,11 +89,10 @@ impl HintBox {
         attr_string
     }
     pub fn draw(
-        &mut self,
+        &self,
         root_layer: &CALayer,
         theme: &GlyphlowTheme,
         font: &NSFont,
-        key_prefix_len: usize,
         overlay_frame: &Frame,
     ) {
         let bg_color = self.color.as_ref().unwrap_or(&theme.hint_bg_color);
@@ -124,7 +122,7 @@ impl HintBox {
             .setShadowOffset(CGSize::new(0.0, SHADOW_OFFSET_Y));
         self.tri_layer.setFillColor(Some(bg_color));
 
-        self.render(key_prefix_len, theme, font);
+        self.render(0, theme, font);
         self.layout(overlay_frame, theme, font);
 
         if self.box_layer.superlayer().is_none() {

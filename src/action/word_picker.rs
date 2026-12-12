@@ -21,7 +21,6 @@ fn entry_width(word: &str, digits: u32) -> usize {
 
 /// A token of the picked text: where it sits in [`WordPicker::raw`], its label,
 /// its folded search form, its menu width, and its frame once placed.
-#[derive(Debug, Clone)]
 struct Word {
     text: Range<usize>,
     label: String,
@@ -121,14 +120,6 @@ impl WordPicker {
             .unwrap_or(&self.raw[word.text.clone()])
     }
 
-    /// The word at `idx`, and where it starts in the source element's text
-    /// (UTF-16 units).
-    pub(crate) fn word(&self, idx: usize) -> Option<(&str, usize)> {
-        let word = self.words.get(idx)?;
-        let prefix = self.raw[..word.text.start].encode_utf16().count();
-        Some((&self.raw[word.text.clone()], self.context_offset + prefix))
-    }
-
     const MIN_HINT_FONT_SIZE: f64 = 8.0;
 
     /// The hint font size that keeps a label inside the narrowest word, or
@@ -163,11 +154,11 @@ impl WordPicker {
         &mut self,
         theme: &GlyphlowTheme,
         drawer: &UIDrawer,
-        multi_selection_idx: Option<usize>,
+        anchor: Option<usize>,
         label_prefix: &str,
         text_prefix: &str,
     ) {
-        let (msg, matched) = self.menu_string(multi_selection_idx, label_prefix, text_prefix);
+        let (msg, matched) = self.menu_string(anchor, label_prefix, text_prefix);
         self.matched = matched;
         drawer.draw_menu(&msg, theme);
     }
@@ -176,26 +167,26 @@ impl WordPicker {
     /// every word styled, plus the indices of the words that matched.
     fn menu_string(
         &self,
-        multi_selection_idx: Option<usize>,
+        anchor: Option<usize>,
         label_prefix: &str,
         text_prefix: &str,
     ) -> (MenuString, Vec<usize>) {
         let filtering = !label_prefix.is_empty() || !text_prefix.is_empty();
         let typed = label_prefix.len();
         let text_pattern = search_regex(text_prefix);
-        let matches = |word: &Word| {
-            filtering
-                && word.label.starts_with(label_prefix)
-                && text_pattern
-                    .as_ref()
-                    .is_none_or(|pattern| pattern.is_match(self.folded(word)))
-        };
-
         let matched: Vec<usize> = self
             .words
             .iter()
             .enumerate()
-            .filter_map(|(idx, word)| matches(word).then_some(idx))
+            .filter(|(idx, word)| {
+                filtering
+                    && anchor != Some(*idx)
+                    && word.label.starts_with(label_prefix)
+                    && text_pattern
+                        .as_ref()
+                        .is_none_or(|pattern| pattern.is_match(self.folded(word)))
+            })
+            .map(|(idx, _)| idx)
             .collect();
 
         // The key inside the header stays a key.
@@ -224,7 +215,7 @@ impl WordPicker {
             }
             line_width += this_width;
 
-            if multi_selection_idx == Some(idx) {
+            if anchor == Some(idx) {
                 // Its key cannot be pressed again.
                 buffer
                     .push_styled(text, MenuStyle::Text)
@@ -267,30 +258,32 @@ impl WordPicker {
     /// The match to pick when the matches leave no choice: the only one, or
     /// several that are the same word while `multi_selection` is off. `None` when
     /// nothing matched or the pick is ambiguous.
-    pub(crate) fn unambiguous_match(&self, multi_selection: bool) -> Option<(usize, &str)> {
+    pub(crate) fn unambiguous_match(&self, multi_selection: bool) -> Option<usize> {
         let mut live = self.live_matches();
         let (idx, text) = live.next()?;
         let Some((_, second)) = live.next() else {
-            return Some((idx, text));
+            return Some(idx);
         };
 
-        (!multi_selection && second == text && live.all(|(_, word)| word == text))
-            .then_some((idx, text))
+        (!multi_selection && second == text && live.all(|(_, word)| word == text)).then_some(idx)
     }
 
-    /// The text of the range between `idx1` and `idx2`, plus where it starts in
-    /// the source element's text (UTF-16 units).
-    pub(crate) fn select_range(&self, idx1: usize, idx2: usize) -> Option<(&str, usize)> {
-        let (start, end) = if idx1 < idx2 {
-            (idx1, idx2)
-        } else {
-            (idx2, idx1)
-        };
-        let s_off = self.words.get(start)?.text.start;
-        let e_off = self.words.get(end)?.text.end;
-        let offset = self.context_offset + self.raw[..s_off].encode_utf16().count();
-
-        self.raw.get(s_off..e_off).map(|text| (text, offset))
+    /// The picked text, its UTF-16 offset in the source element, and its bounds
+    /// when the words are on screen.
+    pub(crate) fn select_range(
+        &self,
+        first: usize,
+        last: usize,
+    ) -> Option<(&str, usize, Option<Frame>)> {
+        let words = self.words.get(first.min(last)..=first.max(last))?;
+        let start = words.first()?.text.start;
+        let end = words.last()?.text.end;
+        let offset = self.context_offset + self.raw[..start].encode_utf16().count();
+        let frame = words
+            .iter()
+            .filter_map(|word| word.frame)
+            .reduce(|a, b| a.union(&b));
+        Some((&self.raw[start..end], offset, frame))
     }
 }
 
@@ -608,8 +601,8 @@ mod tests {
         let mut picker = picker_with(&["alpha", "beta", "gamma"], &[]);
         picker.context_offset = 40;
 
-        assert_eq!(picker.word(1).map(|(_, offset)| offset), Some(46));
-        assert_eq!(picker.select_range(2, 1), Some(("beta gamma", 46)));
+        assert_eq!(picker.select_range(1, 1), Some(("beta", 46, None)));
+        assert_eq!(picker.select_range(2, 1), Some(("beta gamma", 46, None)));
     }
 
     /// One rectangle for several words means the hints would stack on one spot.
@@ -664,6 +657,45 @@ mod tests {
         assert_eq!(picker.hint_font_size(&theme), None);
     }
 
+    #[test]
+    fn picked_range_covers_all_placed_words() {
+        let mut picker = picker_with(&["alpha", "beta", "gamma"], &[]);
+        let frames = [
+            Frame::new(0.0, 0.0, 40.0, 20.0),
+            Frame::new(50.0, 0.0, 100.0, 20.0),
+            Frame::new(0.0, 30.0, 40.0, 50.0),
+        ];
+        for (word, frame) in picker.words.iter_mut().zip(frames) {
+            word.frame = Some(frame);
+        }
+
+        assert_eq!(
+            picker.select_range(2, 0),
+            Some((
+                "alpha beta gamma",
+                0,
+                Some(Frame::new(0.0, 0.0, 100.0, 50.0))
+            ))
+        );
+        assert_eq!(
+            picker.select_range(1, 1),
+            Some(("beta", 6, Some(frames[1])))
+        );
+        assert_eq!(picker.select_range(0, 3), None);
+    }
+
+    #[test]
+    fn anchored_word_is_excluded_from_hint_and_search_matches() {
+        let mut picker = picker_with(&["alpha", "alpha"], &[]);
+        picker.words[0].label = "A".into();
+        picker.words[1].label = "B".into();
+
+        let (_, hints) = picker.menu_string(Some(0), "A", "");
+        assert!(hints.is_empty());
+        let (_, matches) = picker.menu_string(Some(0), "", "alpha");
+        assert_eq!(matches, vec![1]);
+    }
+
     /// A picker over `words` whose `matched` list is set verbatim, so the match
     /// queries run without the `UIDrawer` [`WordPicker::new`] would need.
     fn picker_with(words: &[&str], matched: &[usize]) -> WordPicker {
@@ -702,24 +734,24 @@ mod tests {
     // Nothing matched is not a pick, even by vacuous truth.
     #[case::nothing_matched(&["alpha"], &[], false, None)]
     // A lone match is a pick even for a range.
-    #[case::one_match(&["alpha"], &[0], false, Some((0, "alpha")))]
-    #[case::one_match_of_a_range(&["alpha"], &[0], true, Some((0, "alpha")))]
+    #[case::one_match(&["alpha"], &[0], false, Some(0))]
+    #[case::one_match_of_a_range(&["alpha"], &[0], true, Some(0))]
     // Two copies of one word cannot be told apart, but a range still needs two
     // ends that differ.
-    #[case::duplicates_of_one_word(&["alpha", "alpha"], &[0, 1], false, Some((0, "alpha")))]
+    #[case::duplicates_of_one_word(&["alpha", "alpha"], &[0, 1], false, Some(0))]
     #[case::duplicates_of_one_word_of_a_range(&["alpha", "alpha"], &[0, 1], true, None)]
     #[case::two_different_words(&["alpha", "beta"], &[0, 1], false, None)]
     #[case::two_different_words_of_a_range(&["alpha", "beta"], &[0, 1], true, None)]
-    #[case::same_word_thrice(&["go", "go", "go"], &[0, 1, 2], false, Some((0, "go")))]
+    #[case::same_word_thrice(&["go", "go", "go"], &[0, 1, 2], false, Some(0))]
     #[case::same_word_thrice_of_a_range(&["go", "go", "go"], &[0, 1, 2], true, None)]
     // A stale index is skipped rather than panicking, and does not count.
-    #[case::stale_index_is_skipped(&["alpha"], &[0, 7], false, Some((0, "alpha")))]
+    #[case::stale_index_is_skipped(&["alpha"], &[0, 7], false, Some(0))]
     #[case::every_index_stale(&["alpha"], &[3, 4], false, None)]
     fn picks_only_when_the_matches_leave_no_choice(
         #[case] words: &[&str],
         #[case] matched: &[usize],
         #[case] multi_selection: bool,
-        #[case] expected: Option<(usize, &str)>,
+        #[case] expected: Option<usize>,
     ) {
         let wp = picker_with(words, matched);
         assert_eq!(wp.unambiguous_match(multi_selection), expected);

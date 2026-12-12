@@ -11,7 +11,7 @@ use objc2::{
     rc::{DefaultRetained, Retained, autoreleasepool},
 };
 use objc2_app_kit::{NSBitmapImageFileType, NSBitmapImageRep, NSPasteboard, NSPasteboardType};
-use objc2_core_foundation::{CGPoint, CGRect, CGSize};
+use objc2_core_foundation::CGRect;
 use objc2_core_graphics::CGImage;
 use objc2_foundation::{NSArray, NSDictionary, NSError, NSString};
 use objc2_screen_capture_kit::SCScreenshotManager;
@@ -127,8 +127,8 @@ pub(crate) fn screen_shot(frame: &Frame) -> bool {
     })
 }
 
-/// Recognised text, with the screen rect it was found in.
-pub(crate) type OCRResult = Vec<(String, CGRect)>;
+/// Recognised text and its frame in screen coordinates.
+pub(crate) type OCRResult = Vec<(String, Frame)>;
 
 /// OCR `frame`, giving up after [`OCR_TIMEOUT`] with `Ok(None)`.
 ///
@@ -161,7 +161,6 @@ fn recognize(
     frame: Frame,
     languages: &[String],
 ) -> Result<OCRResult, String> {
-    let rect = frame.to_cgrect();
     let (w, h) = frame.size();
     unsafe {
         autoreleasepool(move |_| {
@@ -193,16 +192,12 @@ fn recognize(
                     let text_obs: Retained<VNRecognizedTextObservation> =
                         Retained::cast_unchecked(observation);
 
-                    // Restore normalized bounding box to CGRect of pixels
-                    let CGRect { origin, size } = text_obs.boundingBox();
-                    let x = origin.x * w + rect.origin.x;
-                    let width = size.width * w;
-                    let y = (1.0 - origin.y - size.height) * h + rect.origin.y;
-                    let height = size.height * h;
-
-                    let rect = CGRect::new(CGPoint::new(x, y), CGSize::new(width, height));
                     if let Some(top_candidate) = text_obs.topCandidates(1).iter().next() {
-                        ocr_results.push((top_candidate.string().to_string(), rect))
+                        let CGRect { origin, size } = text_obs.boundingBox();
+                        let x = frame.top_left.x + origin.x * w;
+                        let y = frame.top_left.y + (1.0 - origin.y - size.height) * h;
+                        let text_frame = Frame::new(x, y, x + size.width * w, y + size.height * h);
+                        ocr_results.push((top_candidate.string().to_string(), text_frame));
                     }
                 }
             }

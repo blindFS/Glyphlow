@@ -14,9 +14,11 @@ use std::{
 };
 use tokio::sync::mpsc::Sender;
 
+use click::ClickModifiers;
 use grid::GridSession;
-use selection::{ClickModifiers, MultiSelectionState};
+use selection::MultiSelection;
 
+mod click;
 mod drawing;
 mod editing;
 mod filtering;
@@ -68,7 +70,7 @@ pub struct AppEngine {
     /// Special treatment for Electron based apps.
     /// Like simulate mouse clicking instead of `element.press()`
     pub(super) last_app_window_info: AppWindowInfo,
-    pub(super) multi_selection: MultiSelectionState,
+    multi_selection: MultiSelection,
     pub(super) click_modifiers: ClickModifiers,
     /// Actions of a workflow that is waiting for the user to pick an element.
     pub(super) pending_workflow_actions: VecDeque<WorkFlowAction>,
@@ -117,7 +119,7 @@ impl AppEngine {
             editing: None,
             temp_file,
             last_app_window_info: AppWindowInfo::default(overlay_frame),
-            multi_selection: MultiSelectionState::default(),
+            multi_selection: MultiSelection::default(),
             click_modifiers: ClickModifiers::default(),
             pending_workflow_actions: VecDeque::new(),
             grid: None,
@@ -131,7 +133,7 @@ impl AppEngine {
                     matches!(target, Target::Scrollable | Target::Editable | Target::Edit);
                 self.activate(target);
                 if auto_advance {
-                    self.press_sole_hint().await;
+                    self.press_sole_hint();
                 }
             }
             AppSignal::DeActivate => {
@@ -163,14 +165,14 @@ impl AppEngine {
             AppSignal::GridAccept => self.accept_grid(),
             AppSignal::GridBack => self.grid_back(),
             AppSignal::HintFilter(key_char, mode) => {
-                self.filter_by_hint(key_char, mode).await;
+                self.filter_by_hint(key_char, mode);
             }
             AppSignal::SearchFilter(key_char, mode) => {
-                self.filter_by_search(key_char, mode).await;
+                self.filter_by_search(key_char, mode);
             }
             AppSignal::SearchDebounce(id, mode) => {
                 if self.is_searching && id == self.search_debounce_counter {
-                    self.check_filtering(mode).await;
+                    self.check_filtering(mode);
                 }
             }
             AppSignal::StartSearch => {
@@ -194,7 +196,7 @@ impl AppEngine {
                 } else {
                     self.drawer.clear_menus();
                 }
-                self.check_filtering(mode).await;
+                self.check_filtering(mode);
             }
             AppSignal::ActOnEnter => {
                 if self.target == Target::ChildElement {
