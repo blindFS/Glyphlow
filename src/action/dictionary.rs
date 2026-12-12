@@ -149,7 +149,7 @@ struct Pending {
     hangs: bool,
 }
 
-/// Write the entry's indentation into its text, one em space per level.
+/// Insert one marker per indent level. All original bytes are copied verbatim.
 fn indent_html(html: &str) -> String {
     let mut out = String::with_capacity(html.len() + 512);
     let mut stack: Vec<LevelBlock> = Vec::new();
@@ -407,6 +407,7 @@ pub(crate) fn html_to_attributed_string(
     css: Option<&str>,
 ) -> Option<Retained<NSMutableAttributedString>> {
     let indented = indent_html(html);
+    let has_indents = indented.len() > html.len();
     let processed_html = match css {
         Some(css) => format!(
             "<html><meta charset=\"utf-8\" /><body>{}{}</body></html>",
@@ -429,7 +430,9 @@ pub(crate) fn html_to_attributed_string(
             .readFromData_options_documentAttributes_error(&data, &options, None)
             .ok()?;
 
-        strip_stray_indents(&attr_str);
+        if has_indents {
+            strip_stray_indents(&attr_str);
+        }
         apply_line_spacing(&attr_str, NSRange::new(0, attr_str.length()));
 
         Some(attr_str)
