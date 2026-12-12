@@ -229,7 +229,8 @@ impl AppEngine {
             .args(args)
             .spawn()?;
         self.editing = target.map(|(element, scope)| EditingSession {
-            is_electron: self.last_app_window_info.is_electron_element(&element),
+            // WARN: The selected field is assumed to belong to the last focused app.
+            is_electron: self.last_app_window_info.is_electron,
             element,
             scope,
             synced_file: Some(text.into()),
