@@ -7,7 +7,7 @@ use accessibility_sys::{
     kAXButtonRole, kAXCheckBoxRole, kAXComboBoxRole, kAXImageRole, kAXMenuItemRole,
     kAXPopUpButtonRole, kAXScrollBarRole, kAXStaticTextRole, kAXTextAreaRole, kAXTextFieldRole,
 };
-use std::collections::HashMap;
+use std::collections::{HashMap, hash_map::Entry};
 
 /// An [`AXUIElement`] that may cross threads.
 ///
@@ -75,18 +75,31 @@ impl ElementOfInterest {
     /// units into the source element's text. `in_place` records whether the pick
     /// was drawn on screen, which decides whether a later split may be too.
     pub fn set_text_piece(&mut self, text: String, offset: usize, in_place: bool) {
+        *self = self.with_text_piece(text, offset, in_place, self.frame);
+    }
+
+    pub(crate) fn with_text_piece(
+        &self,
+        text: String,
+        offset: usize,
+        in_place: bool,
+        frame: Frame,
+    ) -> Self {
         let (element, role) = match &self.kind {
             ElementKind::Standard { element, role } => (Some(element.clone()), *role),
             ElementKind::TextPiece { element, role, .. } => (element.clone(), *role),
             ElementKind::Pseudo => (None, RoleOfInterest::PseudoText),
         };
-        self.kind = ElementKind::TextPiece {
-            element,
-            role,
-            context_offset: offset,
-            in_place,
-        };
-        self.context = Some(text);
+        Self {
+            kind: ElementKind::TextPiece {
+                element,
+                role,
+                context_offset: offset,
+                in_place,
+            },
+            context: Some(text),
+            frame,
+        }
     }
 
     /// Where this selection's text starts in its source element's text, in
@@ -285,15 +298,17 @@ impl ElementCache {
         let center = (x.to_bits(), y.to_bits());
 
         // NOTE: de-duplication for DOM elements
-        if let Some(idx) = self.seen_center.get(&center) {
-            self.cache[*idx] = eoi;
-            None
-        } else {
-            self.seen_center.insert(center, self.cache.len());
-            let mut eoi = eoi;
-            eoi.frame = frame;
-            self.cache.push(eoi);
-            Some(self.cache.len() - 1)
+        match self.seen_center.entry(center) {
+            Entry::Occupied(entry) => {
+                self.cache[*entry.get()] = eoi;
+                None
+            }
+            Entry::Vacant(entry) => {
+                let idx = self.cache.len();
+                entry.insert(idx);
+                self.cache.push(ElementOfInterest { frame, ..eoi });
+                Some(idx)
+            }
         }
     }
 
@@ -303,19 +318,13 @@ impl ElementCache {
         idx2: usize,
         ref_role: Option<&RoleOfInterest>,
     ) -> Option<(String, Frame)> {
-        let choices: Vec<(&str, Frame, bool)> = self
-            .cache
-            .iter()
-            .map(|eoi| {
-                let is_valid = ref_role.is_none_or(|ref_role| *ref_role == eoi.role());
-                (
-                    eoi.context.as_deref().unwrap_or_default(),
-                    eoi.frame,
-                    is_valid,
-                )
-            })
-            .collect();
-        select_text_range(&choices, idx1, idx2)
+        select_text_range(&self.cache, idx1, idx2, |eoi| {
+            (
+                eoi.context.as_deref().unwrap_or_default(),
+                &eoi.frame,
+                ref_role.is_none_or(|role| *role == eoi.role()),
+            )
+        })
     }
 }
 pub(super) fn role_to_interest(role: &str) -> RoleOfInterest {

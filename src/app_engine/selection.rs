@@ -83,12 +83,13 @@ impl AppEngine {
     fn word_selection(&self, first: usize, last: usize) -> Option<ElementOfInterest> {
         let picker = self.word_picker.as_ref()?;
         let (text, offset, frame) = picker.select_range(first, last)?;
-        let mut picked = self.selected.clone()?;
-        picked.set_text_piece(text.into(), offset, picker.in_place);
-        if let Some(frame) = frame {
-            picked.frame = frame;
-        }
-        Some(picked)
+        let source = self.selected.as_ref()?;
+        Some(source.with_text_piece(
+            text.into(),
+            offset,
+            picker.in_place(),
+            frame.unwrap_or(source.frame),
+        ))
     }
 
     pub(super) fn cancel_selection_anchor(&mut self) -> bool {
@@ -130,11 +131,9 @@ fn ocr_selection(
     idx: usize,
 ) -> Option<ElementOfInterest> {
     let (text, frame) = if let Some(first) = anchor {
-        let choices: Vec<_> = results
-            .iter()
-            .map(|(text, frame)| (text.as_str(), *frame, true))
-            .collect();
-        select_text_range(&choices, first, idx)?
+        select_text_range(results, first, idx, |(text, frame)| {
+            (text.as_str(), frame, true)
+        })?
     } else {
         results.get(idx)?.clone()
     };

@@ -300,7 +300,7 @@ impl AppEngine {
         let base = system_wide.as_concrete_TypeRef();
         let mut confirmed_visible = vec![false; self.hint_boxes.len()];
 
-        for (i, mut j, i_f) in find_overlaps(&self.hint_boxes, 3.0) {
+        for (i, j, i_f) in find_overlaps(&self.hint_boxes, 3.0) {
             if self.confirm_or_fade(i, base, &mut confirmed_visible)
                 || self.confirm_or_fade(j, base, &mut confirmed_visible)
             {
@@ -318,29 +318,18 @@ impl AppEngine {
 
             // NOTE: Both are visible on their own, check the center of the overlap
             let (x, y) = i_f.center();
-            let target_ele = unsafe { element_at_point(base, x, y) };
-            let Some(mut target_ele) = target_ele else {
-                continue;
-            };
-
-            let mut match_one_side = false;
-            loop {
-                if self.element_cache.cache[i].equals_element(&target_ele) {
-                    match_one_side = true;
-                    break;
-                } else if self.element_cache.cache[j].equals_element(&target_ele) {
-                    j = i;
-                    match_one_side = true;
-                    break;
-                } else if let Ok(parent) = target_ele.parent() {
-                    target_ele = parent;
-                } else {
+            let mut target = unsafe { element_at_point(base, x, y) };
+            while let Some(el) = target {
+                let covered = [(i, j), (j, i)].into_iter().find_map(|(front, back)| {
+                    self.element_cache.cache[front]
+                        .equals_element(&el)
+                        .then_some(back)
+                });
+                if let Some(idx) = covered {
+                    self.hint_boxes[idx].fade_out(false);
                     break;
                 }
-            }
-
-            if match_one_side {
-                self.hint_boxes[j].fade_out(false);
+                target = el.parent().ok();
             }
         }
     }

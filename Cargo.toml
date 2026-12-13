@@ -50,3 +50,8 @@ harness = false
 
 [profile.release]
 strip = true
+
+[lints.clippy]
+redundant_clone = "deny"
+needless_collect = "deny"
+manual_let_else = "deny"
