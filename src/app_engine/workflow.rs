@@ -2,6 +2,7 @@ use super::{AppEngine, drawing::wrong_key_menu_string};
 use crate::{
     ax_element::{CompiledTarget, GetAttribute, SetAttribute, Target},
     config::{CustomTarget, KeyBinding, RoleOfInterest, WorkFlow, WorkFlowAction},
+    util::open_app,
 };
 use log::Level;
 use monio::Button;
@@ -153,6 +154,14 @@ impl AppEngine {
                 self.activate(target.clone());
                 // The queue resumes
                 return true;
+            }
+            WorkFlowAction::OpenApp(bundle_id) => {
+                if let Err(e) = open_app(bundle_id) {
+                    self.notify_then_deactivate(&e, Level::Error);
+                    return true;
+                }
+                log::debug!("Opened app `{bundle_id}`");
+                return false;
             }
             WorkFlowAction::ReadClipboard => {
                 self.read_clipboard();

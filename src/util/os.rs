@@ -9,7 +9,8 @@ use core_foundation::{
     base::TCFType, boolean::CFBoolean, dictionary::CFDictionary, string::CFString,
 };
 use objc2::rc::Retained;
-use objc2_app_kit::{NSRunningApplication, NSWorkspace};
+use objc2_app_kit::{NSRunningApplication, NSWorkspace, NSWorkspaceOpenConfiguration};
+use objc2_foundation::NSString;
 
 use super::Frame;
 use crate::ax_element::GetAttribute;
@@ -163,6 +164,24 @@ pub fn get_focused_window(
         bundle_id,
         frame,
     })
+}
+
+/// Open the app with `bundle_id`, or bring it to the front when it is already
+/// running.
+///
+/// Only the request is synchronous: the workspace launches and activates the
+/// app on its own schedule, so the frontmost app may still be the previous one
+/// when this returns.
+pub fn open_app(bundle_id: &str) -> Result<(), String> {
+    let workspace = NSWorkspace::sharedWorkspace();
+    let app_url = workspace
+        .URLForApplicationWithBundleIdentifier(&NSString::from_str(bundle_id))
+        .ok_or_else(|| format!("No app with bundle id `{bundle_id}`"))?;
+
+    let configuration = NSWorkspaceOpenConfiguration::new();
+    configuration.setActivates(true);
+    workspace.openApplicationAtURL_configuration_completionHandler(&app_url, &configuration, None);
+    Ok(())
 }
 
 /// Where the pointer is, in AX coordinates.
