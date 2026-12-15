@@ -78,8 +78,7 @@ pub enum WorkFlowAction {
     SearchFor(CustomTarget),
     Sleep(u64),
     Activate(Target),
-    /// Open the app with this bundle id, or switch to it when it is already
-    /// running.
+    /// Open the app with this bundle id, or switch to it when it is already running.
     OpenApp(String),
     ReadClipboard,
     ScreenShot,
