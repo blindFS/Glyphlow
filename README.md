@@ -112,6 +112,18 @@ key = "9"
 starting_role = "Window"
 ```
 
+To jump to another app, by bundle id. `OpenApp` opens it when it is not running
+and switches to it otherwise; it needs no selection, so pair it with
+`starting_role = "Any"`.
+
+```toml
+[[workflows]]
+actions = [{ OpenApp = "com.apple.Safari" }]
+display = "󰖟 Safari"
+key = "S"
+starting_role = "Any"
+```
+
 The list is not merged with the defaults: defining `[[workflows]]` replaces the
 built-in ones, so repeat any default you still want to keep.
 

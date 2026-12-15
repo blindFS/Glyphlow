@@ -78,6 +78,8 @@ pub enum WorkFlowAction {
     SearchFor(CustomTarget),
     Sleep(u64),
     Activate(Target),
+    /// Open the app with this bundle id, or switch to it when it is already running.
+    OpenApp(String),
     ReadClipboard,
     ScreenShot,
     Repeat(usize, Box<[WorkFlowAction]>),
@@ -277,6 +279,30 @@ mod tests {
         let default = toml::to_string_pretty(&GlyphlowConfig::default()).unwrap();
         assert!(default.contains("\"Select\""));
         assert!(!default.contains("SelectAll") && !default.contains("SelectTextPiece"));
+    }
+
+    /// An `OpenApp` step is a bundle id, and it must survive a save and reload
+    /// unchanged — the shape users write in `config.toml` is the one the server
+    /// writes back.
+    #[test]
+    fn open_app_action_round_trips_through_toml() {
+        let toml_input = r#"
+            [[workflows]]
+            display = "Safari"
+            key = "s"
+            starting_role = "Any"
+            actions = [{ OpenApp = "com.apple.Safari" }]
+        "#;
+
+        let config: GlyphlowConfig = toml::from_str(toml_input).unwrap();
+        assert_eq!(
+            config.workflows[0].actions,
+            [WorkFlowAction::OpenApp("com.apple.Safari".into())]
+        );
+
+        let saved = toml::to_string_pretty(&config).unwrap();
+        let reloaded: GlyphlowConfig = toml::from_str(&saved).unwrap();
+        assert_eq!(reloaded.workflows[0].actions, config.workflows[0].actions);
     }
 
     /// The three table cells the [`Tabled`] derive cannot infer. They live here
