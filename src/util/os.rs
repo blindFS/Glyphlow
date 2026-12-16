@@ -15,13 +15,14 @@ use objc2_foundation::NSString;
 use super::Frame;
 use crate::ax_element::GetAttribute;
 
-const ELECTRON_FRAMEWORKS: [&str; 6] = [
+const ELECTRON_FRAMEWORKS: [&str; 7] = [
     "Electron Framework.framework", // Standard Electron (VS Code, Slack, Discord)
     "Google Chrome Framework.framework", // Google Chrome
     "Chromium Framework.framework", // Unbranded Chromium
     "Microsoft Edge Framework.framework", // Microsoft Edge
     "Brave Browser Framework.framework", // Brave Browser
     "libAvaloniaNative.dylib",      // HACK: Avalonia
+    "QtGui.framework",              // HACK: Qt
 ];
 
 fn check_is_electron_app(app: &Retained<NSRunningApplication>) -> Option<bool> {
