@@ -1,4 +1,7 @@
-use super::{AppEngine, drawing::wrong_key_menu_string};
+use super::{
+    AppEngine,
+    drawing::{VisibleHints, wrong_key_menu_string},
+};
 use crate::{
     ax_element::{CompiledTarget, GetAttribute, SetAttribute, Target},
     config::{CustomTarget, KeyBinding, RoleOfInterest, WorkFlow, WorkFlowAction},
@@ -141,14 +144,36 @@ impl AppEngine {
                         log::error!("Invalid regex in SearchFor target: {e}");
                         return true;
                     }
+                };
+
+                // A FollowHint right after is consumed here, never run standalone.
+                if let Some(WorkFlowAction::FollowHint(hint)) =
+                    self.pending_workflow_actions.front()
+                {
+                    self.hint_prefix = hint.trim().to_ascii_uppercase();
+                    self.pending_workflow_actions.pop_front();
+                };
+
+                match self.update_hints() {
+                    VisibleHints::One(idx) => self.take_element_hint(idx),
+                    VisibleHints::None if !self.hint_prefix.is_empty() => self
+                        .notify_then_deactivate(
+                            &format!(
+                                "No custom search target matches hint `{}`",
+                                self.hint_prefix
+                            ),
+                            Level::Error,
+                        ),
+                    _ => (),
                 }
-                if self.element_cache.cache.len() == 1 {
-                    self.clear_hints();
-                    self.select(self.element_cache.cache[0].clone());
-                } else {
-                    return true;
-                }
-                return false;
+                return true;
+            }
+            WorkFlowAction::FollowHint(_) => {
+                self.notify_then_deactivate(
+                    "FollowHint must directly follow SearchFor",
+                    Level::Warn,
+                );
+                return true;
             }
             WorkFlowAction::Activate(target) => {
                 self.activate(target.clone());

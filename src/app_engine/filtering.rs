@@ -50,7 +50,7 @@ impl AppEngine {
         }
     }
 
-    fn take_element_hint(&mut self, idx: usize) {
+    pub(super) fn take_element_hint(&mut self, idx: usize) {
         if let Some(eoi) = self.element_cache.cache.get(idx)
             && let Some(element) = eoi.element()
         {
