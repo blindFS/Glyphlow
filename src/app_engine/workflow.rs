@@ -1,5 +1,6 @@
 use super::{AppEngine, drawing::wrong_key_menu_string};
 use crate::{
+    MenuStyle,
     ax_element::{CompiledTarget, GetAttribute, SetAttribute, Target},
     config::{CustomTarget, KeyBinding, RoleOfInterest, WorkFlow, WorkFlowAction},
     util::{open_app, pointer_position},
@@ -272,7 +273,11 @@ impl AppEngine {
                 }
             }
             WorkFlowAction::Debug => {
-                let info = element.inspect(&self.last_app_window_info.bundle_id);
+                let mut info = element.inspect(&self.last_app_window_info.bundle_id);
+                if let Some((x, y)) = pointer_position() {
+                    info.push_styled("Mouse Pos", MenuStyle::Header)
+                        .push(&format!(": x: {x}, y: {y}\n"));
+                }
                 self.notify_styled(info, Level::Debug);
                 // HACK: break the loop so the notification will be kept,
                 // basically `Debug` should be a terminal op
