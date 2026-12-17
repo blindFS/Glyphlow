@@ -1,8 +1,9 @@
 use super::{AppEngine, drawing::wrong_key_menu_string};
 use crate::{
+    MenuStyle,
     ax_element::{CompiledTarget, GetAttribute, SetAttribute, Target},
     config::{CustomTarget, KeyBinding, RoleOfInterest, WorkFlow, WorkFlowAction},
-    util::open_app,
+    util::{open_app, pointer_position},
 };
 use log::Level;
 use monio::Button;
@@ -206,6 +207,30 @@ impl AppEngine {
             _ => (),
         }
 
+        // Clicks do not need a selection: with nothing selected they land
+        // wherever the pointer already is.
+        if let Some(button) = match act {
+            WorkFlowAction::Click => Some(self.click_modifiers.button()),
+            WorkFlowAction::RightClick => Some(Button::Right),
+            WorkFlowAction::MiddleClick => Some(Button::Middle),
+            _ => None,
+        } {
+            let Some((x, y)) = self
+                .selected
+                .as_ref()
+                .map(|s| s.frame.center())
+                .or_else(pointer_position)
+            else {
+                self.notify_then_deactivate(
+                    &format!("Cannot read the pointer position for {act:?}"),
+                    Level::Error,
+                );
+                return true;
+            };
+            self.simulate_click_with_modifiers(x, y, button);
+            return false;
+        }
+
         let Some(selected) = self.selected.as_ref() else {
             self.notify_then_deactivate(
                 &format!("Running a workflow action with no element selected. {act:?}"),
@@ -215,24 +240,9 @@ impl AppEngine {
         };
 
         let (x, y) = selected.frame.center();
-        match act {
-            WorkFlowAction::Hover => {
-                self.move_mouse_with_trail(x, y);
-                return false;
-            }
-            WorkFlowAction::Click => {
-                self.simulate_click_with_modifiers(x, y, self.click_modifiers.button());
-                return false;
-            }
-            WorkFlowAction::RightClick => {
-                self.simulate_click_with_modifiers(x, y, Button::Right);
-                return false;
-            }
-            WorkFlowAction::MiddleClick => {
-                self.simulate_click_with_modifiers(x, y, Button::Middle);
-                return false;
-            }
-            _ => (),
+        if matches!(act, WorkFlowAction::Hover) {
+            self.move_mouse_with_trail(x, y);
+            return false;
         }
 
         let Some(element) = selected.element() else {
@@ -263,7 +273,11 @@ impl AppEngine {
                 }
             }
             WorkFlowAction::Debug => {
-                let info = element.inspect(&self.last_app_window_info.bundle_id);
+                let mut info = element.inspect(&self.last_app_window_info.bundle_id);
+                if let Some((x, y)) = pointer_position() {
+                    info.push_styled("Mouse Pos", MenuStyle::Header)
+                        .push(&format!(": x: {x}, y: {y}\n"));
+                }
                 self.notify_styled(info, Level::Debug);
                 // HACK: break the loop so the notification will be kept,
                 // basically `Debug` should be a terminal op
