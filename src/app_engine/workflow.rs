@@ -78,6 +78,16 @@ impl AppEngine {
         self.set_simulating_key(false);
     }
 
+    /// Take the only element a traversal found as the pick, skipping the hints.
+    fn take_sole_element(&mut self) -> bool {
+        if self.element_cache.cache.len() != 1 {
+            return false;
+        }
+        self.clear_hints();
+        self.select(self.element_cache.cache[0].clone());
+        true
+    }
+
     /// Run one workflow action; returns `true` when the queue should stop.
     fn execute_workflow_action(&mut self, act: &WorkFlowAction) -> bool {
         // An earlier step may have moved the front window (`Press`, `KeyCombo`),
@@ -142,13 +152,7 @@ impl AppEngine {
                         return true;
                     }
                 }
-                if self.element_cache.cache.len() == 1 {
-                    self.clear_hints();
-                    self.select(self.element_cache.cache[0].clone());
-                } else {
-                    return true;
-                }
-                return false;
+                return !self.take_sole_element();
             }
             WorkFlowAction::Activate(target) => {
                 self.activate(target.clone());
@@ -362,9 +366,7 @@ impl AppEngine {
             self.pending_workflow_actions = self.config.workflows[idx].actions.clone().into();
             self.activate(Target::Custom(Box::new(compiled)));
             // Unambiguous pick: skip the hints and run straight away.
-            if self.element_cache.cache.len() == 1 {
-                self.clear_hints();
-                self.select(self.element_cache.cache[0].clone());
+            if self.take_sole_element() {
                 self.execute_pending_workflow_actions();
             }
             return;

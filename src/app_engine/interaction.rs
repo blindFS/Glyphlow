@@ -7,7 +7,7 @@ use crate::{
     },
     ax_element::{ElementOfInterest, GetAttribute, SetAttribute},
     config::RoleOfInterest,
-    util::pointer_position,
+    util::{move_pointer, pointer_position},
 };
 use accessibility::{AXUIElement, AXUIElementActions, AXUIElementAttributes};
 use accessibility_sys::{
@@ -44,9 +44,7 @@ impl AppEngine {
                 &self.config.theme.hint_bg_color,
             );
         }
-        if let Err(e) = monio::mouse_move(end_x, end_y) {
-            log::error!("Failed to move mouse to ({end_x}, {end_y}): {e}");
-        }
+        move_pointer(end_x, end_y);
     }
 
     /// Move the cursor and click, with a ripple at the click point.
@@ -117,9 +115,7 @@ impl AppEngine {
     /// the press sees a drag rather than a teleport.
     fn drag_pointer_to(&self, x: f64, y: f64) {
         let Some((start_x, start_y)) = pointer_position() else {
-            if let Err(e) = monio::mouse_move(x, y) {
-                log::error!("Failed to move mouse during drag: {e}");
-            }
+            move_pointer(x, y);
             return;
         };
 
@@ -127,8 +123,7 @@ impl AppEngine {
         let steps = (dx.hypot(dy) / DRAG_STEP_IN_PX).ceil().max(1.0);
         for step in 1..=steps as usize {
             let t = step as f64 / steps;
-            if let Err(e) = monio::mouse_move(start_x + dx * t, start_y + dy * t) {
-                log::error!("Failed to move mouse during drag: {e}");
+            if !move_pointer(start_x + dx * t, start_y + dy * t) {
                 return;
             }
             sleep(Duration::from_millis(DRAG_STEP_IN_MS));

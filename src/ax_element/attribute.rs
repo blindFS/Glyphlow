@@ -116,10 +116,9 @@ impl ElementBasicAttributes {
                 cftype_to_rust_type::<CGSize>(v.as_concrete_TypeRef(), kAXValueTypeCGSize)
             });
 
-            let frame = match (pos, size) {
-                (Some(p), Some(s)) => Some(Frame::new(p.x, p.y, p.x + s.width, p.y + s.height)),
-                _ => None,
-            };
+            let frame = pos
+                .zip(size)
+                .map(|(p, s)| Frame::from_cgrect(&CGRect::new(p, s)));
 
             let hidden = values_array
                 .get(3)
@@ -176,20 +175,15 @@ impl GetAttribute for AXUIElement {
             let values_array = copy_attribute_values(self, cf_attributes)?;
             let values = values_array.get_all_values();
 
-            let pos = values
-                .first()
-                .and_then(|pos_ptr| cftype_to_rust_type::<CGPoint>(*pos_ptr, kAXValueTypeCGPoint));
+            let pos = values.first().and_then(|pos_ptr| {
+                cftype_to_rust_type::<CGPoint>(*pos_ptr, kAXValueTypeCGPoint)
+            })?;
 
-            let size = values
-                .last()
-                .and_then(|size_ptr| cftype_to_rust_type::<CGSize>(*size_ptr, kAXValueTypeCGSize));
+            let size = values.last().and_then(|size_ptr| {
+                cftype_to_rust_type::<CGSize>(*size_ptr, kAXValueTypeCGSize)
+            })?;
 
-            match (pos, size) {
-                (Some(p), Some(s)) => {
-                    Frame::new(p.x, p.y, p.x + s.width, p.y + s.height).intersect(&default_frame)
-                }
-                _ => None,
-            }
+            Frame::from_cgrect(&CGRect::new(pos, size)).intersect(&default_frame)
         });
         frame.unwrap_or(default_frame)
     }
