@@ -145,17 +145,14 @@ pub fn get_focused_window(
     }
 
     // NOTE: prioritize popover windows, e.g. Apple Music search
-    let window = app_element
-        .windows()
-        .and_then(|wins| {
-            wins.iter()
-                .find(|w| w.role().is_ok_and(|r| r == kAXPopoverRole))
-                .map(|w_ref| w_ref.clone())
-                .ok_or(accessibility::Error::NotFound)
-        })
-        .or_else(|_| app_element.focused_window());
-
-    let window = window.unwrap_or(app_element);
+    let popover = app_element.windows().ok().and_then(|wins| {
+        wins.iter()
+            .find(|w| w.role().is_ok_and(|r| r == kAXPopoverRole))
+            .map(|w| w.clone())
+    });
+    let window = popover
+        .or_else(|| app_element.focused_window().ok())
+        .unwrap_or(app_element);
     let frame = window.get_frame(screen_frame);
 
     Some(AppWindowInfo {
@@ -195,11 +192,11 @@ pub fn pointer_position() -> Option<(f64, f64)> {
     Some((loc.x, loc.y))
 }
 
-/// Move the pointer to `(x, y)` in AX coordinates.
-pub fn move_pointer(x: f64, y: f64) {
-    if let Err(e) = monio::mouse_move(x, y) {
-        log::error!("Failed to move pointer to ({x}, {y}): {e}");
-    }
+/// Move the pointer to `(x, y)` in AX coordinates, returning whether it moved.
+pub fn move_pointer(x: f64, y: f64) -> bool {
+    monio::mouse_move(x, y)
+        .inspect_err(|e| log::error!("Failed to move pointer to ({x}, {y}): {e}"))
+        .is_ok()
 }
 
 /// Prompts the user for permission when it has not been granted yet.
