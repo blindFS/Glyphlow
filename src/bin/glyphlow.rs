@@ -40,17 +40,12 @@ async fn main() {
     let (tx, mut rx) = mpsc::channel::<AppSignal>(1000);
 
     let config_path = get_config_path();
-    let config = match config_path
+    let config = config_path
         .as_ref()
         .map_err(|e| e.to_string())
         .and_then(GlyphlowConfig::load_config)
-    {
-        Ok(config) => config,
-        Err(msg) => {
-            log::error!("{msg}");
-            GlyphlowConfig::default()
-        }
-    };
+        .inspect_err(|msg| log::error!("{msg}"))
+        .unwrap_or_else(|_| GlyphlowConfig::default());
 
     log::info!(
         "Press key combination {:?} to start",
@@ -78,25 +73,22 @@ async fn main() {
                 }
             }
             Ok(_) => {}
-            Err(e) => log::error!("Watch error: {:?}", e),
+            Err(e) => log::error!("Watch error: {e:?}"),
         },
     ) else {
         log::error!("Failed to create debouncer.");
         return;
     };
 
-    if let Err(e) = debouncer
+    let _ = debouncer
         .watcher()
         .watch(cache_file.as_path(), RecursiveMode::NonRecursive)
-    {
-        log::error!("Failed to watch temp file: {e}");
-    }
-    if let Ok(path) = config_path
-        && let Err(e) = debouncer
+        .inspect_err(|e| log::error!("Failed to watch temp file: {e}"));
+    if let Ok(path) = config_path {
+        let _ = debouncer
             .watcher()
             .watch(path.as_path(), RecursiveMode::NonRecursive)
-    {
-        log::error!("Failed to watch config file: {e}");
+            .inspect_err(|e| log::error!("Failed to watch config file: {e}"));
     }
 
     let mut app_engine = AppEngine::new(

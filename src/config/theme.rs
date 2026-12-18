@@ -187,7 +187,7 @@ pub(super) mod cgcolor_format {
     {
         let s = String::deserialize(deserializer)?;
         color_try_from_hex(&s)
-            .ok_or_else(|| serde::de::Error::custom(format!("Invalid color: {}", s)))
+            .ok_or_else(|| serde::de::Error::custom(format!("Invalid color: {s}")))
     }
 }
 
@@ -202,7 +202,7 @@ pub(super) mod nsfont_format {
     {
         let name = NSFont::fontName(font);
         let size = NSFont::pointSize(font);
-        let s = format!("{}:{}", name, size);
+        let s = format!("{name}:{size}");
         serializer.serialize_str(&s)
     }
 

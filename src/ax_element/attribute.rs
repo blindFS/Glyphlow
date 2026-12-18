@@ -294,23 +294,19 @@ impl GetAttribute for AXUIElement {
 
     fn search_target(&self) -> String {
         let mut msg = String::new();
-
-        if let Ok(t) = self.title() {
-            msg.push_str(&format!("{t} "));
+        for s in [
+            self.title().ok(),
+            self.label_value().ok(),
+            self.description().ok(),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            msg.push_str(&format!("{s} "));
         }
-
-        if let Ok(l) = self.label_value() {
-            msg.push_str(&format!("{l} "));
-        }
-
-        if let Ok(d) = self.description() {
-            msg.push_str(&format!("{d} "));
-        }
-
         if let Some(v) = self.value().ok().and_then(|v| v.downcast::<CFString>()) {
             msg.push_str(&format!("{v}"));
         }
-
         msg
     }
 

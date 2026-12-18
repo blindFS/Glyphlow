@@ -58,8 +58,7 @@ impl AppEngine {
         self.selected
             .as_ref()
             .filter(|s| s.role() == RoleOfInterest::Window)
-            .map(|s| s.frame)
-            .unwrap_or(self.last_app_window_info.frame)
+            .map_or(self.last_app_window_info.frame, |s| s.frame)
     }
 
     pub(super) fn start_grid_session(&mut self, drag: bool) {

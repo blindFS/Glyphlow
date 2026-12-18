@@ -42,7 +42,7 @@ impl AppEngine {
     }
 
     pub(super) fn mode(&self) -> Mode {
-        self.state.lock().map(|s| *s).unwrap_or(Mode::Idle)
+        self.state.lock().map_or(Mode::Idle, |s| *s)
     }
 
     pub(super) fn deactivate(&mut self) {

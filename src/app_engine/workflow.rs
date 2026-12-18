@@ -65,8 +65,7 @@ impl AppEngine {
         let current = self
             .selected
             .as_ref()
-            .map(|s| format!("{:?}", s.role()))
-            .unwrap_or_else(|| "nothing".to_string());
+            .map_or_else(|| "nothing".to_string(), |s| format!("{:?}", s.role()));
         Some(format!(
             "Workflow `{name}` needs a {:?} selection, current selection is {current}",
             wf.starting_role

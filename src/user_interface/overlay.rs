@@ -16,10 +16,7 @@ pub fn get_screen_frames(mtm: MainThreadMarker) -> Vec<Frame> {
 
     // NOTE: This app mainly works with AX coordinate system.
     // NS frames converted.
-    let primary_height = screens
-        .firstObject()
-        .map(|s| s.frame().size.height)
-        .unwrap_or(0.0);
+    let primary_height = screens.firstObject().map_or(0.0, |s| s.frame().size.height);
 
     screens
         .iter()

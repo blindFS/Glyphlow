@@ -312,9 +312,8 @@ impl AppEngine {
         } else {
             ScrollDirection::Down
         };
-        if let Err(e) = monio::simulate(&Event::mouse_wheel(0.0, 0.0, direction, delta)) {
-            log::error!("Failed to simulate scroll {delta}: {e}");
-        }
+        let _ = monio::simulate(&Event::mouse_wheel(0.0, 0.0, direction, delta))
+            .inspect_err(|e| log::error!("Failed to simulate scroll {delta}: {e}"));
     }
 
     /// Halve or double the scroll distance. `false` means `sa` is some other

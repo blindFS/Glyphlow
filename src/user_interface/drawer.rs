@@ -580,23 +580,14 @@ impl UIDrawer {
         let bottom_y = screen_bottom_cocoa_y;
 
         let step = screen_height * scroll_distance;
-        let mut y = frame.origin.y;
-
-        match sa {
-            ScrollAction::DownRight => {
-                y += step;
-            }
-            ScrollAction::UpLeft => {
-                y -= step;
-            }
-            ScrollAction::Top => {
-                y = initial_y;
-            }
-            ScrollAction::Bottom => {
-                y = bottom_y;
-            }
-            _ => {}
-        }
+        let y = frame.origin.y;
+        let y = match sa {
+            ScrollAction::DownRight => y + step,
+            ScrollAction::UpLeft => y - step,
+            ScrollAction::Top => initial_y,
+            ScrollAction::Bottom => bottom_y,
+            _ => y,
+        };
 
         let new_y = y.clamp(initial_y, bottom_y);
         let mut new_frame = frame;

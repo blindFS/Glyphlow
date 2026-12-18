@@ -116,12 +116,10 @@ impl CompiledTarget {
     /// `None` when a pattern is invalid, which is logged once.
     pub(super) fn compiled(&self) -> Option<&Regexes> {
         self.regexes
-            .get_or_init(|| match Regexes::compile(self) {
-                Ok(regexes) => Some(regexes),
-                Err(e) => {
-                    log::error!("Invalid regex in custom target: {e}");
-                    None
-                }
+            .get_or_init(|| {
+                Regexes::compile(self)
+                    .inspect_err(|e| log::error!("Invalid regex in custom target: {e}"))
+                    .ok()
             })
             .as_ref()
     }
