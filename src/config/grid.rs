@@ -14,21 +14,19 @@ use super::theme::{
 /// [`WorkFlowAction::GridMove`](crate::config::WorkFlowAction::GridMove) and
 /// [`WorkFlowAction::GridDrag`](crate::config::WorkFlowAction::GridDrag).
 #[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(default)]
 pub struct GridConfig {
-    #[serde(default = "default_grid_rows")]
     pub rows: u8,
-    #[serde(default = "default_grid_cols")]
     pub cols: u8,
     /// Keys labelling the cells, in reading order.
-    #[serde(default = "default_grid_keys")]
     pub keys: GridKeys,
-    #[serde(with = "nsfont_format", default = "default_hint_font")]
+    #[serde(with = "nsfont_format")]
     pub font: Retained<NSFont>,
-    #[serde(with = "cgcolor_format", default = "default_grid_bg")]
+    #[serde(with = "cgcolor_format")]
     pub grid_color: CFRetained<CGColor>,
-    #[serde(with = "cgcolor_format", default = "default_hint_bg")]
+    #[serde(with = "cgcolor_format")]
     pub badge_bg_color: CFRetained<CGColor>,
-    #[serde(with = "cgcolor_format", default = "default_hint_fg")]
+    #[serde(with = "cgcolor_format")]
     pub badge_fg_color: CFRetained<CGColor>,
 }
 
@@ -86,31 +84,15 @@ impl GridConfig {
 impl Default for GridConfig {
     fn default() -> Self {
         Self {
-            rows: default_grid_rows(),
-            cols: default_grid_cols(),
-            keys: default_grid_keys(),
+            rows: 3,
+            cols: 3,
+            keys: GridKeys::from(Self::DEFAULT_KEYS),
             font: default_hint_font(),
-            grid_color: default_grid_bg(),
+            grid_color: color_from_hex("#c0caf560"),
             badge_bg_color: default_hint_bg(),
             badge_fg_color: default_hint_fg(),
         }
     }
-}
-
-fn default_grid_rows() -> u8 {
-    3
-}
-fn default_grid_cols() -> u8 {
-    3
-}
-fn default_grid_keys() -> GridKeys {
-    GridKeys::from(GridConfig::DEFAULT_KEYS)
-}
-fn default_grid_bg() -> CFRetained<CGColor> {
-    color_from_hex("#c0caf560")
-}
-pub(super) fn default_grid_config() -> GridConfig {
-    GridConfig::default()
 }
 
 #[cfg(test)]

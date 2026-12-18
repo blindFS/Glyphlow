@@ -239,13 +239,10 @@ impl HintBox {
     /// Fade the hint box out; `hide_box` fades the box itself away too, instead
     /// of leaving it dimmed.
     pub fn fade_out(&self, hide_box: bool) {
-        let (ending_opacity, extra) = if hide_box {
-            (0.0, Some(&self.box_layer))
-        } else {
-            (HINT_DIM_OPACITY, None)
-        };
+        let ending_opacity = if hide_box { 0.0 } else { HINT_DIM_OPACITY };
+        let box_layer = hide_box.then_some(&self.box_layer);
 
-        for layer in self.frame_layer.iter().chain(extra) {
+        for layer in self.outline.iter().map(|o| &o.layer).chain(box_layer) {
             // Set the model opacity to 0 before the animation so the layer
             // stays hidden after the animation is removed.
             layer.setOpacity(ending_opacity);

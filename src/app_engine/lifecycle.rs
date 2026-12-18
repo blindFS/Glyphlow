@@ -1,6 +1,6 @@
 use super::{AppEngine, MultiSelection, delay};
 use crate::{
-    AppSignal, Mode,
+    AppSignal, FilterMode, Mode,
     ax_element::{
         ElementOfInterest, ElementSignal, GetAttribute, Target, ThreadSafeElement, traverse,
     },
@@ -227,7 +227,7 @@ impl AppEngine {
     /// the results stream in.
     pub(super) fn activate(&mut self, target: Target) {
         // NOTE: make sure filtering mode is set for all kinds of activations
-        self.set_mode(Mode::Filtering);
+        self.set_mode(Mode::Filtering(FilterMode::Generic));
 
         log::debug!("Start traversing, target: {target:?}");
         self.clear_cache();

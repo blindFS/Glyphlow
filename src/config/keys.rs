@@ -350,10 +350,6 @@ impl<const MASK: u128> From<HintKeys<MASK>> for String {
     }
 }
 
-pub(super) fn default_hint_keys() -> HintKeys {
-    HintKeys::default()
-}
-
 #[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
 pub struct KeyBinding {
     #[serde(with = "key_combo_format")]

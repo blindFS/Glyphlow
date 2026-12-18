@@ -10,13 +10,10 @@ pub use workflow::{CommandAction, CustomTarget, RoleOfInterest, WorkFlow, WorkFl
 
 pub(crate) use keys::BACKSPACE_CHAR;
 
-use grid::default_grid_config;
-use keys::default_hint_keys;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
-use theme::default_theme;
 use workflow::default_workflows;
 
 #[derive(Debug, Serialize, Deserialize, Clone, PartialEq, Copy)]
@@ -48,44 +45,28 @@ pub struct AppOverride {
 }
 
 #[derive(Serialize, Deserialize, Debug)]
+#[serde(default)]
 pub struct GlyphlowConfig {
-    #[serde(default = "default_global_keybinding")]
     pub global_trigger_key: KeyBinding,
     pub editor: Option<CommandAction>,
-    #[serde(default = "default_theme")]
     pub theme: GlyphlowTheme,
-    #[serde(default = "default_text_actions")]
     pub text_actions: Vec<CommandAction>,
-    #[serde(default = "default_workflows")]
     pub workflows: Vec<WorkFlow>,
-    #[serde(default = "default_scroll_distance")]
     pub scroll_distance: f64,
-    #[serde(default = "default_hide_scrolling_menu")]
     pub hide_scrolling_menu: bool,
-    #[serde(default = "default_hide_covered_elements")]
     pub hide_covered_elements: bool,
-    #[serde(default = "default_element_min_width")]
     pub element_min_width: u16,
-    #[serde(default = "default_element_min_height")]
     pub element_min_height: u16,
-    #[serde(default = "default_image_min_size")]
     pub image_min_size: u16,
-    #[serde(default = "default_frame_min_size")]
     pub colored_frame_min_size: u16,
-    #[serde(default = "default_ocr_languages")]
     pub ocr_languages: Vec<String>,
-    #[serde(default = "default_dictionaries")]
     pub dictionaries: Vec<String>,
-    #[serde(default = "default_vis_level")]
     pub visibility_checking_level: VisibilityCheckingLevel,
-    #[serde(default = "default_wait_ms")]
     pub electron_initial_wait_ms: u64,
-    #[serde(default = "default_hint_keys")]
     pub hint_keys: HintKeys,
-    #[serde(default = "default_grid_config")]
     pub grid: GridConfig,
     /// Per-app overrides, keyed by bundle id — see [`AppOverride`].
-    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    #[serde(skip_serializing_if = "HashMap::is_empty")]
     pub apps: HashMap<String, AppOverride>,
 }
 
@@ -127,27 +108,22 @@ impl GlyphlowConfig {
     /// displaced. Passing that record back undoes the write, which is how the
     /// focused app's overrides come off.
     pub fn apply_overrides(&mut self, overrides: &AppOverride) -> AppOverride {
-        AppOverride {
-            scroll_distance: displace(&mut self.scroll_distance, overrides.scroll_distance),
-            hide_covered_elements: displace(
-                &mut self.hide_covered_elements,
-                overrides.hide_covered_elements,
-            ),
-            element_min_width: displace(&mut self.element_min_width, overrides.element_min_width),
-            element_min_height: displace(
-                &mut self.element_min_height,
-                overrides.element_min_height,
-            ),
-            image_min_size: displace(&mut self.image_min_size, overrides.image_min_size),
-            colored_frame_min_size: displace(
-                &mut self.colored_frame_min_size,
-                overrides.colored_frame_min_size,
-            ),
-            visibility_checking_level: displace(
-                &mut self.visibility_checking_level,
-                overrides.visibility_checking_level,
-            ),
+        macro_rules! displaced {
+            ($($field:ident),+ $(,)?) => {
+                AppOverride {
+                    $($field: displace(&mut self.$field, overrides.$field),)+
+                }
+            };
         }
+        displaced!(
+            scroll_distance,
+            hide_covered_elements,
+            element_min_width,
+            element_min_height,
+            image_min_size,
+            colored_frame_min_size,
+            visibility_checking_level
+        )
     }
 }
 
@@ -163,69 +139,29 @@ fn displace<T>(slot: &mut T, value: Option<T>) -> Option<T> {
     Some(std::mem::replace(slot, value))
 }
 
-fn default_global_keybinding() -> KeyBinding {
-    KeyBinding {
-        keys: vec![monio::Key::AltLeft, monio::Key::KeyG],
-    }
-}
-fn default_text_actions() -> Vec<CommandAction> {
-    vec![]
-}
-fn default_scroll_distance() -> f64 {
-    0.05
-}
-fn default_hide_scrolling_menu() -> bool {
-    false
-}
-fn default_hide_covered_elements() -> bool {
-    true
-}
-fn default_element_min_width() -> u16 {
-    15
-}
-fn default_element_min_height() -> u16 {
-    15
-}
-fn default_frame_min_size() -> u16 {
-    200
-}
-fn default_image_min_size() -> u16 {
-    20
-}
-fn default_ocr_languages() -> Vec<String> {
-    vec!["en-US".into()]
-}
-fn default_dictionaries() -> Vec<String> {
-    vec!["New Oxford American Dictionary".into()]
-}
-fn default_vis_level() -> VisibilityCheckingLevel {
-    VisibilityCheckingLevel::Loose
-}
-fn default_wait_ms() -> u64 {
-    100
-}
-
 impl Default for GlyphlowConfig {
     fn default() -> Self {
         GlyphlowConfig {
-            global_trigger_key: default_global_keybinding(),
+            global_trigger_key: KeyBinding {
+                keys: vec![monio::Key::AltLeft, monio::Key::KeyG],
+            },
             editor: None,
-            theme: default_theme(),
-            text_actions: default_text_actions(),
+            theme: GlyphlowTheme::default(),
+            text_actions: vec![],
             workflows: default_workflows(),
-            scroll_distance: default_scroll_distance(),
-            hide_scrolling_menu: default_hide_scrolling_menu(),
-            hide_covered_elements: default_hide_covered_elements(),
-            element_min_width: default_element_min_width(),
-            element_min_height: default_element_min_height(),
-            image_min_size: default_image_min_size(),
-            colored_frame_min_size: default_frame_min_size(),
-            ocr_languages: default_ocr_languages(),
-            dictionaries: default_dictionaries(),
-            visibility_checking_level: default_vis_level(),
-            electron_initial_wait_ms: default_wait_ms(),
-            hint_keys: default_hint_keys(),
-            grid: default_grid_config(),
+            scroll_distance: 0.05,
+            hide_scrolling_menu: false,
+            hide_covered_elements: true,
+            element_min_width: 15,
+            element_min_height: 15,
+            image_min_size: 20,
+            colored_frame_min_size: 200,
+            ocr_languages: vec!["en-US".into()],
+            dictionaries: vec!["New Oxford American Dictionary".into()],
+            visibility_checking_level: VisibilityCheckingLevel::Loose,
+            electron_initial_wait_ms: 100,
+            hint_keys: HintKeys::default(),
+            grid: GridConfig::default(),
             apps: HashMap::new(),
         }
     }

@@ -134,9 +134,9 @@ impl HintBox {
         self.render(&self.attributed_string(prefix_len, theme, font));
         self.update_position(screen_frame, font);
         if prefix_len > 0
-            && let Some(frame_layer) = &self.frame_layer
+            && let Some(outline) = &self.outline
         {
-            frame_layer.setOpacity(1.0);
+            outline.layer.setOpacity(1.0);
         }
     }
 }
