@@ -89,11 +89,7 @@ impl AppEngine {
                     }
 
                     if self.element_cache.cache.is_empty() {
-                        let role = self
-                            .selected
-                            .as_ref()
-                            .map(|eoi| eoi.role())
-                            .unwrap_or_default();
+                        let role = self.selected.as_ref().map_or_default(|eoi| eoi.role());
                         self.show_element_menu(role);
                     }
                 }

@@ -49,10 +49,8 @@ impl EditingSession {
 
         element
             .set_value(CFString::new(desired).as_CFType())
-            .map_err(|e| {
-                log::debug!("AXValue write failed: {e}");
-                "The app rejected the editor save."
-            })?;
+            .inspect_err(|e| log::debug!("AXValue write failed: {e}"))
+            .map_err(|_| "The app rejected the editor save.")?;
         if current.is_some() {
             let after = read_text(element).ok_or("Could not verify the editor save.")?;
             if after != desired {
@@ -103,10 +101,10 @@ fn apply_ranged_edits(
 
 impl AppEngine {
     pub(super) fn update_editing_text(&mut self, file: String) {
-        if let Some(session) = &mut self.editing
-            && let Err(message) = session.sync(file)
-        {
-            log::warn!("{message}");
+        if let Some(session) = &mut self.editing {
+            let _ = session
+                .sync(file)
+                .inspect_err(|message| log::warn!("{message}"));
         }
     }
 

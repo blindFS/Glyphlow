@@ -68,15 +68,11 @@ fn capture_rect(rect: CGRect) -> Result<Retained<CGImage>, String> {
     let inner_result_callback = RcBlock::new(move |output: *mut CGImage, error: *mut NSError| {
         let result = if !error.is_null() || output.is_null() {
             let err = unsafe { Retained::retain(error) };
-            let description = err
-                .map(|re| re.localizedDescription().to_string())
-                .unwrap_or_default();
+            let description = err.map_or_default(|re| re.localizedDescription().to_string());
             Err(format!("Capture failed: {description}"))
         } else {
-            match unsafe { Retained::retain(output) } {
-                Some(cg_image) => Ok(cg_image),
-                None => Err("No image in screenshot output.".to_string()),
-            }
+            unsafe { Retained::retain(output) }
+                .ok_or_else(|| "No image in screenshot output.".to_string())
         };
         let _ = tx.send(result);
     });
@@ -98,12 +94,8 @@ fn capture_rect(rect: CGRect) -> Result<Retained<CGImage>, String> {
 /// Capture `frame` and put it on the clipboard as JPEG. `false` on failure.
 pub(crate) fn screen_shot(frame: &Frame) -> bool {
     let rect = frame.to_cgrect();
-    let cg_image = match capture_rect(rect) {
-        Ok(img) => img,
-        Err(e) => {
-            log::error!("{e}");
-            return false;
-        }
+    let Ok(cg_image) = capture_rect(rect).inspect_err(|e| log::error!("{e}")) else {
+        return false;
     };
 
     autoreleasepool(move |_| {

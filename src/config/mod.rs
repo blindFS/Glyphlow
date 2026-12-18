@@ -253,12 +253,9 @@ impl GlyphlowConfig {
     pub fn load_config(path: &PathBuf) -> Result<Self, String> {
         if let Ok(content) = fs::read_to_string(path) {
             log::info!("Loading config from {path:?}");
-            match toml::from_str::<Self>(&content) {
-                Ok(existing_config) => Ok(existing_config),
-                Err(e) => Err(format!(
-                    "Failed to parse config file, using default config instead. Error: {e}"
-                )),
-            }
+            toml::from_str::<Self>(&content).map_err(|e| {
+                format!("Failed to parse config file, using default config instead. Error: {e}")
+            })
         } else {
             log::info!("Saving config to {path:?}");
             let default_config = Self::default();

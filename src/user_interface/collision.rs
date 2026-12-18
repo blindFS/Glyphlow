@@ -92,10 +92,10 @@ fn resolve_collisions_reactive(boxes: &mut [HintBox], x_thres: f64, y_thres: f64
                         let (shift_x, shift_y) = (x_thres - abs_dx, y_thres - abs_dy);
 
                         // Move in a less crowded direction
-                        let x_m_count = grid.get(&(cx - 1, cy)).map(|v| v.len()).unwrap_or(0);
-                        let x_p_count = grid.get(&(cx + 1, cy)).map(|v| v.len()).unwrap_or(0);
-                        let y_m_count = grid.get(&(cx, cy - 1)).map(|v| v.len()).unwrap_or(0);
-                        let y_p_count = grid.get(&(cx, cy + 1)).map(|v| v.len()).unwrap_or(0);
+                        let x_m_count = grid.get(&(cx - 1, cy)).map_or(0, Vec::len);
+                        let x_p_count = grid.get(&(cx + 1, cy)).map_or(0, Vec::len);
+                        let y_m_count = grid.get(&(cx, cy - 1)).map_or(0, Vec::len);
+                        let y_p_count = grid.get(&(cx, cy + 1)).map_or(0, Vec::len);
 
                         if x_m_count + x_p_count <= y_m_count + y_p_count {
                             let move_dist =
@@ -242,7 +242,7 @@ mod collision_tests {
     fn mock_box(idx: usize, x: f64, y: f64) -> HintBox {
         HintBox::new(
             idx,
-            format!("Box{}", idx),
+            format!("Box{idx}"),
             x,
             y,
             Frame::new(0.0, 0.0, 0.0, 0.0),

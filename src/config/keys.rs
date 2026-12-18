@@ -386,7 +386,7 @@ mod key_combo_format {
         s.split('+')
             .map(|part| {
                 Key::from_str(part.trim())
-                    .ok_or_else(|| serde::de::Error::custom(format!("Invalid key: {}", part)))
+                    .ok_or_else(|| serde::de::Error::custom(format!("Invalid key: {part}")))
             })
             .collect()
     }
