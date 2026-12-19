@@ -1,6 +1,7 @@
 use crate::config::CustomTarget;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
+use std::ops::Deref;
 use std::sync::OnceLock;
 
 /// Case-insensitive substring test, with `|` separating alternatives.
@@ -17,18 +18,37 @@ pub(crate) fn matches_pattern(pattern: &str, value: &impl ToString) -> bool {
 /// `Target` is deserialised as part of both the config and the wire, so the
 /// patterns have to stay strings: compiling in `Deserialize` would link the
 /// whole regex engine into `glyphlow-cli`, which only ever reads a config.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CompiledTarget {
-    pub role: String,
-    pub subrole: Option<String>,
-    pub label: Option<String>,
-    pub value: Option<String>,
-    pub title: Option<String>,
-    pub description: Option<String>,
-    pub size: Option<(f64, f64)>,
-    pub action: Option<String>,
+    #[serde(flatten)]
+    target: CustomTarget,
     #[serde(skip)]
-    regexes: OnceLock<Option<Regexes>>,
+    regexes: RegexCache,
+}
+
+/// The compiled patterns are a cache, so a clone starts out uncompiled and is
+/// not part of the value's equality.
+#[derive(Debug, Default)]
+struct RegexCache(OnceLock<Option<Regexes>>);
+
+impl Clone for RegexCache {
+    fn clone(&self) -> Self {
+        Self::default()
+    }
+}
+
+impl PartialEq for RegexCache {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl Deref for CompiledTarget {
+    type Target = CustomTarget;
+
+    fn deref(&self) -> &CustomTarget {
+        &self.target
+    }
 }
 
 /// The pattern fields of a [`CompiledTarget`], compiled.
@@ -55,47 +75,9 @@ impl Regexes {
 impl From<&CustomTarget> for CompiledTarget {
     fn from(ct: &CustomTarget) -> Self {
         Self {
-            role: ct.role.clone(),
-            subrole: ct.subrole.clone(),
-            label: ct.label.clone(),
-            value: ct.value.clone(),
-            title: ct.title.clone(),
-            description: ct.description.clone(),
-            size: ct.size,
-            action: ct.action.clone(),
-            regexes: OnceLock::new(),
+            target: ct.clone(),
+            regexes: RegexCache::default(),
         }
-    }
-}
-
-/// The compiled patterns are a cache, so a clone starts out uncompiled.
-impl Clone for CompiledTarget {
-    fn clone(&self) -> Self {
-        Self {
-            role: self.role.clone(),
-            subrole: self.subrole.clone(),
-            label: self.label.clone(),
-            value: self.value.clone(),
-            title: self.title.clone(),
-            description: self.description.clone(),
-            size: self.size,
-            action: self.action.clone(),
-            regexes: OnceLock::new(),
-        }
-    }
-}
-
-/// Compares the patterns as written; the compiled cache is not part of the value.
-impl PartialEq for CompiledTarget {
-    fn eq(&self, other: &Self) -> bool {
-        self.role == other.role
-            && self.subrole == other.subrole
-            && self.label == other.label
-            && self.value == other.value
-            && self.title == other.title
-            && self.description == other.description
-            && self.size == other.size
-            && self.action == other.action
     }
 }
 
@@ -106,7 +88,7 @@ impl CompiledTarget {
         let target = Self::from(ct);
         let regexes = Regexes::compile(&target)?;
         Ok(Self {
-            regexes: OnceLock::from(Some(regexes)),
+            regexes: RegexCache(OnceLock::from(Some(regexes))),
             ..target
         })
     }
@@ -116,6 +98,7 @@ impl CompiledTarget {
     /// `None` when a pattern is invalid, which is logged once.
     pub(super) fn compiled(&self) -> Option<&Regexes> {
         self.regexes
+            .0
             .get_or_init(|| {
                 Regexes::compile(self)
                     .inspect_err(|e| log::error!("Invalid regex in custom target: {e}"))

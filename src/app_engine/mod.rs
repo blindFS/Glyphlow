@@ -190,7 +190,7 @@ impl AppEngine {
             AppSignal::FinishSearch(mode) => {
                 self.is_searching = false;
                 self.search_debounce_counter = 0;
-                self.set_mode(mode.to_app_mode());
+                self.set_mode(Mode::Filtering(mode));
                 if self.word_picker.is_some() {
                     self.drawer.hide_search_bar();
                 } else {

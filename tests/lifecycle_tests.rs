@@ -159,7 +159,7 @@ fn main() {
         Scenario::new(
             "Scenario 2: Filtering Mode Keys",
             vec![
-                TestEvent::SetMode(Mode::Filtering),
+                TestEvent::SetMode(Mode::Filtering(FilterMode::Generic)),
                 TestEvent::ClearSignals,
                 TestEvent::PressKey(Key::ShiftLeft),
                 TestEvent::ExpectSignal(AppSignal::ToggleModifier(ModifierKey::Shift)),
@@ -276,7 +276,7 @@ fn main() {
                 TestEvent::ExpectMode(Mode::Menu(MenuScope::Text)),
                 TestEvent::PressKey(Key::KeyS), // Split -> transitions to WordPicking
                 TestEvent::ReleaseKey(Key::KeyS),
-                TestEvent::ExpectMode(Mode::WordPicking),
+                TestEvent::ExpectMode(Mode::Filtering(FilterMode::WordPicking)),
                 TestEvent::ClearSignals,
                 TestEvent::PressKey(Key::KeyA), // Hint filter
                 TestEvent::ExpectSignal(AppSignal::HintFilter('A', FilterMode::WordPicking)),
@@ -312,7 +312,7 @@ fn main() {
         Scenario::new(
             "Scenario 9: OCR Result Filtering Mode",
             vec![
-                TestEvent::SetMode(Mode::OCRResultFiltering),
+                TestEvent::SetMode(Mode::Filtering(FilterMode::OCR)),
                 TestEvent::ClearSignals,
                 TestEvent::PressKey(Key::KeyX), // Hint filter in OCR Result Filtering
                 TestEvent::ExpectSignal(AppSignal::HintFilter('X', FilterMode::OCR)),
@@ -374,7 +374,7 @@ fn main() {
                 TestEvent::SendSignal(AppSignal::RunWorkFlowByName(READ_CLIPBOARD.into())),
                 TestEvent::ExpectMode(Mode::Menu(MenuScope::Text)),
                 TestEvent::SendSignal(AppSignal::TextAction(TextAction::Split)),
-                TestEvent::ExpectMode(Mode::WordPicking),
+                TestEvent::ExpectMode(Mode::Filtering(FilterMode::WordPicking)),
                 // Nothing typed yet, so there is nothing to pop: backspace is the
                 // "go back one level" key.
                 TestEvent::PressKey(Key::Backspace),
@@ -389,7 +389,7 @@ fn main() {
                 TestEvent::SendSignal(AppSignal::RunWorkFlowByName(READ_CLIPBOARD.into())),
                 TestEvent::ExpectMode(Mode::Menu(MenuScope::Text)),
                 TestEvent::SendSignal(AppSignal::TextAction(TextAction::Split)),
-                TestEvent::ExpectMode(Mode::WordPicking),
+                TestEvent::ExpectMode(Mode::Filtering(FilterMode::WordPicking)),
                 // Search for "et": it matches beta and zeta, but not alpha.
                 TestEvent::PressKey(Key::Slash),
                 TestEvent::ReleaseKey(Key::Slash),
@@ -398,12 +398,12 @@ fn main() {
                 TestEvent::PressKey(Key::KeyT),
                 TestEvent::ReleaseKey(Key::KeyT),
                 TestEvent::PressKey(Key::Enter),
-                TestEvent::ExpectMode(Mode::WordPicking),
+                TestEvent::ExpectMode(Mode::Filtering(FilterMode::WordPicking)),
                 // `A` is alpha's label, but the search still filters alpha out, so
                 // this key matches nothing and word picking is not left.
                 TestEvent::PressKey(Key::KeyA),
                 TestEvent::ReleaseKey(Key::KeyA),
-                TestEvent::ExpectMode(Mode::WordPicking),
+                TestEvent::ExpectMode(Mode::Filtering(FilterMode::WordPicking)),
                 // The first backspace pops the hint key, the second drops the search
                 // filter, so the same key now resolves to alpha.
                 TestEvent::PressKey(Key::Backspace),
@@ -422,17 +422,17 @@ fn main() {
                 TestEvent::SendSignal(AppSignal::RunWorkFlowByName(READ_CLIPBOARD.into())),
                 TestEvent::ExpectMode(Mode::Menu(MenuScope::Text)),
                 TestEvent::SendSignal(AppSignal::TextAction(TextAction::Split)),
-                TestEvent::ExpectMode(Mode::WordPicking),
+                TestEvent::ExpectMode(Mode::Filtering(FilterMode::WordPicking)),
                 TestEvent::SendSignal(AppSignal::ToggleModifier(ModifierKey::Shift)),
                 // `A` anchors the range at alpha rather than leaving word picking:
                 // the first pick of a range only marks one end.
                 TestEvent::PressKey(Key::KeyA),
                 TestEvent::ReleaseKey(Key::KeyA),
-                TestEvent::ExpectMode(Mode::WordPicking),
+                TestEvent::ExpectMode(Mode::Filtering(FilterMode::WordPicking)),
                 // The anchor's label is no longer a candidate for the second pick.
                 TestEvent::PressKey(Key::KeyA),
                 TestEvent::ReleaseKey(Key::KeyA),
-                TestEvent::ExpectMode(Mode::WordPicking),
+                TestEvent::ExpectMode(Mode::Filtering(FilterMode::WordPicking)),
                 TestEvent::PressKey(Key::Backspace),
                 TestEvent::ReleaseKey(Key::Backspace),
                 // Backspace drops that anchor ...
@@ -441,7 +441,7 @@ fn main() {
                 // ... so `B` anchors at beta instead of completing "alpha beta".
                 TestEvent::PressKey(Key::KeyB),
                 TestEvent::ReleaseKey(Key::KeyB),
-                TestEvent::ExpectMode(Mode::WordPicking),
+                TestEvent::ExpectMode(Mode::Filtering(FilterMode::WordPicking)),
                 // The re-anchor is real, not a stuck state: `C` now completes the
                 // range "beta gamma" and lands on the text action menu.
                 TestEvent::PressKey(Key::KeyC),
@@ -456,7 +456,7 @@ fn main() {
                 TestEvent::SendSignal(AppSignal::RunWorkFlowByName(READ_CLIPBOARD.into())),
                 TestEvent::ExpectMode(Mode::Menu(MenuScope::Text)),
                 TestEvent::SendSignal(AppSignal::TextAction(TextAction::Split)),
-                TestEvent::ExpectMode(Mode::WordPicking),
+                TestEvent::ExpectMode(Mode::Filtering(FilterMode::WordPicking)),
                 TestEvent::PressKey(Key::Slash),
                 TestEvent::ReleaseKey(Key::Slash),
                 TestEvent::ExpectMode(Mode::Searching(FilterMode::WordPicking)),
@@ -469,7 +469,7 @@ fn main() {
                 // With the query empty, backspace falls back to word picking.
                 TestEvent::PressKey(Key::Backspace),
                 TestEvent::ReleaseKey(Key::Backspace),
-                TestEvent::ExpectMode(Mode::WordPicking),
+                TestEvent::ExpectMode(Mode::Filtering(FilterMode::WordPicking)),
             ],
         ),
         Scenario::new(
@@ -523,7 +523,7 @@ fn main() {
             "Scenario 18: A tap on a clickable target is a sticky modifier",
             vec![
                 // The default target is clickable, so a tap becomes a click modifier.
-                TestEvent::SetMode(Mode::Filtering),
+                TestEvent::SetMode(Mode::Filtering(FilterMode::Generic)),
                 TestEvent::ClearMessages,
                 TestEvent::SendSignal(AppSignal::ToggleModifier(ModifierKey::Shift)),
                 TestEvent::ExpectMessage("Left click modifiers: Shift".into()),
@@ -559,7 +559,7 @@ fn main() {
                 TestEvent::SendSignal(AppSignal::RunWorkFlowByName(READ_CLIPBOARD.into())),
                 TestEvent::ExpectMode(Mode::Menu(MenuScope::Text)),
                 TestEvent::SendSignal(AppSignal::TextAction(TextAction::Split)),
-                TestEvent::ExpectMode(Mode::WordPicking),
+                TestEvent::ExpectMode(Mode::Filtering(FilterMode::WordPicking)),
                 // The target is still the default clickable one, so this pins the
                 // order: the open word picker wins over it.
                 TestEvent::ClearMessages,
@@ -574,7 +574,7 @@ fn main() {
             "Scenario 20: A tap with nothing to carry is silent",
             vec![
                 TestEvent::SendSignal(AppSignal::Activate(Target::Image)),
-                TestEvent::SetMode(Mode::Filtering),
+                TestEvent::SetMode(Mode::Filtering(FilterMode::Generic)),
                 TestEvent::ClearMessages,
                 TestEvent::SendSignal(AppSignal::ToggleModifier(ModifierKey::Shift)),
                 TestEvent::ExpectNoMessage,
@@ -681,7 +681,7 @@ fn main() {
                 TestEvent::ExpectMessage("Right click modifiers: None".into()),
                 // Off the grid the same target is multi-selection again, so the
                 // tap above was the grid's, not a target that stopped counting.
-                TestEvent::SetMode(Mode::Filtering),
+                TestEvent::SetMode(Mode::Filtering(FilterMode::Generic)),
                 TestEvent::ClearMessages,
                 TestEvent::SendSignal(AppSignal::ToggleModifier(ModifierKey::Tab)),
                 TestEvent::ExpectMessage("Multi-selection is now on.".into()),
@@ -693,14 +693,14 @@ fn main() {
                 // An OCR result has nothing to run again. The key has to be
                 // swallowed here: `to_char` gives Enter a space, so letting it
                 // fall through to the catch-all would close everything.
-                TestEvent::SetMode(Mode::OCRResultFiltering),
+                TestEvent::SetMode(Mode::Filtering(FilterMode::OCR)),
                 TestEvent::ClearSignals,
                 TestEvent::PressKey(Key::Enter),
                 TestEvent::ExpectNoSignal,
                 TestEvent::ReleaseKey(Key::Enter),
                 // A word picker has nothing to run again either, and a menu does
                 // not take Enter as one of its keys.
-                TestEvent::SetMode(Mode::WordPicking),
+                TestEvent::SetMode(Mode::Filtering(FilterMode::WordPicking)),
                 TestEvent::ClearSignals,
                 TestEvent::PressKey(Key::Enter),
                 TestEvent::ExpectNoSignal,
@@ -714,7 +714,7 @@ fn main() {
                 // last on purpose: the traversal ends in a notification, whose
                 // 2 s `ClearNotification` would land in a later `ExpectNoSignal`
                 // window and fail it — timing-dependent, and it did on CI.
-                TestEvent::SetMode(Mode::Filtering),
+                TestEvent::SetMode(Mode::Filtering(FilterMode::Generic)),
                 TestEvent::ClearSignals,
                 TestEvent::PressKey(Key::Enter),
                 TestEvent::ExpectSignal(AppSignal::ActOnEnter),
@@ -729,7 +729,7 @@ fn main() {
                 // shows the traversal really ran a second time.
                 TestEvent::SendSignal(AppSignal::Activate(Target::Text)),
                 TestEvent::ExpectMessage("No relevant UI elements found.".into()),
-                TestEvent::SetMode(Mode::Filtering),
+                TestEvent::SetMode(Mode::Filtering(FilterMode::Generic)),
                 TestEvent::ClearMessages,
                 TestEvent::SendSignal(AppSignal::ActOnEnter),
                 TestEvent::ExpectMessage("No relevant UI elements found.".into()),

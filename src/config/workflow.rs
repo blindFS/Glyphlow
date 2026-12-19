@@ -107,7 +107,7 @@ pub struct WorkFlow {
     #[tabled(rename = "KEY", order = 1)]
     pub key: String,
     #[tabled(rename = "ROLE", order = 2, display = "role_label")]
-    #[serde(default = "default_starting_role")]
+    #[serde(default)]
     pub starting_role: RoleOfInterest,
     #[tabled(rename = "APPS", order = 3, display = "apps_label")]
     pub valid_app_ids: Option<Vec<String>>,
@@ -139,10 +139,6 @@ fn apps_label(ids: &Option<Vec<String>>) -> String {
 /// `&self.actions` coerces.
 fn step_count(actions: &[WorkFlowAction]) -> String {
     actions.len().to_string()
-}
-
-fn default_starting_role() -> RoleOfInterest {
-    RoleOfInterest::Generic
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]

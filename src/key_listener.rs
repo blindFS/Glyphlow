@@ -108,9 +108,7 @@ impl KeyListener {
                 }
             }
             Mode::Menu(_) | Mode::DictionaryScrolling => self.handle_menu_key(&key, &mut state),
-            Mode::WordPicking => self.handle_filter_key(&key, state, FilterMode::WordPicking),
-            Mode::Filtering => self.handle_filter_key(&key, state, FilterMode::Generic),
-            Mode::OCRResultFiltering => self.handle_filter_key(&key, state, FilterMode::OCR),
+            Mode::Filtering(mode) => self.handle_filter_key(&key, state, mode),
             Mode::Searching(mode) => {
                 match key {
                     Key::Enter => self.send(AppSignal::FinishSearch(mode)),

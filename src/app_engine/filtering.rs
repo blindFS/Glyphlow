@@ -32,7 +32,7 @@ impl AppEngine {
                 self.ocr_cache = Some(ocr_res);
                 self.hint_width = digits;
                 self.hint_boxes = hints;
-                self.set_mode(Mode::OCRResultFiltering);
+                self.set_mode(Mode::Filtering(FilterMode::OCR));
                 self.draw_hints();
             }
             Ok(Some(_)) => {
@@ -199,7 +199,7 @@ impl AppEngine {
         if key_char == BACKSPACE_CHAR {
             if self.search_prefix.is_empty() {
                 self.is_searching = false;
-                self.set_mode(mode.to_app_mode());
+                self.set_mode(Mode::Filtering(mode));
                 if self.word_picker.is_some() {
                     self.drawer.hide_search_bar();
                     self.draw_word_picker();

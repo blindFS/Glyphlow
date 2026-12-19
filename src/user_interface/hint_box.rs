@@ -9,6 +9,13 @@ use objc2_core_graphics::CGColor;
 use objc2_foundation::{NSMutableAttributedString, NSRange, NSRect, NSSize, NSString};
 use objc2_quartz_core::{CALayer, CAShapeLayer, CATextLayer, kCAAlignmentCenter};
 
+/// The outline drawn around a large element, with the colour it shares with the
+/// hint box that points at it.
+pub(super) struct FrameOutline {
+    color: CFRetained<CGColor>,
+    pub(super) layer: Retained<CALayer>,
+}
+
 /// One hint: the key label, the element frame it points at, and the layers that
 /// draw both.
 pub struct HintBox {
@@ -20,11 +27,10 @@ pub struct HintBox {
     /// Moved distance to avoid collision
     pub(super) delta: (f64, f64),
     pub frame: Frame,
-    color: Option<CFRetained<CGColor>>,
     pub(super) text_layer: Retained<CATextLayer>,
     pub(super) box_layer: Retained<CALayer>,
     pub(super) tri_layer: Retained<CAShapeLayer>,
-    pub(super) frame_layer: Option<Retained<CALayer>>,
+    pub(super) outline: Option<FrameOutline>,
 }
 
 impl HintBox {
@@ -48,11 +54,11 @@ impl HintBox {
         let tri_layer = CAShapeLayer::new();
         bl.insertSublayer_atIndex(&tri_layer, 0);
 
-        let frame_layer = color.as_ref().map(|_| {
-            let fl = CALayer::new();
-            fl.setBorderWidth(2.0);
-            fl.setZPosition(-1.0);
-            fl
+        let outline = color.map(|color| {
+            let layer = CALayer::new();
+            layer.setBorderWidth(2.0);
+            layer.setZPosition(-1.0);
+            FrameOutline { color, layer }
         });
 
         Self {
@@ -63,11 +69,10 @@ impl HintBox {
             disabled: false,
             delta: (0.0, 0.0),
             frame,
-            color,
             text_layer: tl,
             box_layer: bl,
             tri_layer,
-            frame_layer,
+            outline,
         }
     }
     /// A box standing in for something that is not a hint: the pointer.
@@ -95,19 +100,22 @@ impl HintBox {
         font: &NSFont,
         overlay_frame: &Frame,
     ) {
-        let bg_color = self.color.as_ref().unwrap_or(&theme.hint_bg_color);
+        let bg_color = self
+            .outline
+            .as_ref()
+            .map_or(&theme.hint_bg_color, |outline| &outline.color);
 
-        if let Some(fl) = &self.frame_layer {
+        if let Some(outline) = &self.outline {
             let x = self.frame.top_left.x;
             let y = self.frame.bottom_right.y;
             let (w, h) = self.frame.size();
-            fl.setFrame(NSRect::new(
+            outline.layer.setFrame(NSRect::new(
                 calibrated_origin(x, y, overlay_frame),
                 NSSize::new(w, h),
             ));
-            fl.setBorderColor(Some(bg_color));
-            if fl.superlayer().is_none() {
-                root_layer.addSublayer(fl);
+            outline.layer.setBorderColor(Some(bg_color));
+            if outline.layer.superlayer().is_none() {
+                root_layer.addSublayer(&outline.layer);
             }
         }
 
@@ -137,14 +145,14 @@ impl HintBox {
     }
     pub fn set_opacity(&self, opacity: f32) {
         self.box_layer.setOpacity(opacity);
-        if let Some(fl) = &self.frame_layer {
-            fl.setOpacity(opacity);
+        if let Some(outline) = &self.outline {
+            outline.layer.setOpacity(opacity);
         }
     }
     pub fn set_visible(&self, visible: bool) {
         self.box_layer.setHidden(!visible);
-        if let Some(fl) = &self.frame_layer {
-            fl.setHidden(!visible);
+        if let Some(outline) = &self.outline {
+            outline.layer.setHidden(!visible);
         }
     }
     pub fn restore(&mut self) {
@@ -158,8 +166,8 @@ impl HintBox {
         self.tri_layer.removeFromSuperlayer();
         self.text_layer.removeFromSuperlayer();
         self.box_layer.removeFromSuperlayer();
-        if let Some(fl) = self.frame_layer.as_ref() {
-            fl.removeFromSuperlayer();
+        if let Some(outline) = &self.outline {
+            outline.layer.removeFromSuperlayer();
         }
     }
 }

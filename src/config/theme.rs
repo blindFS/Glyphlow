@@ -6,46 +6,41 @@ use objc2_foundation::{NSString, ns_string};
 use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
+#[serde(default)]
 pub struct GlyphlowTheme {
-    #[serde(with = "nsfont_format", default = "default_hint_font")]
+    #[serde(with = "nsfont_format")]
     pub hint_font: Retained<NSFont>,
-    #[serde(default = "default_hint_margin")]
     pub hint_margin_size: u8,
-    #[serde(with = "cgcolor_format", default = "default_hint_bg")]
+    #[serde(with = "cgcolor_format")]
     pub hint_bg_color: CFRetained<CGColor>,
-    #[serde(with = "cgcolor_format", default = "default_hint_fg")]
+    #[serde(with = "cgcolor_format")]
     pub hint_fg_color: CFRetained<CGColor>,
-    #[serde(with = "cgcolor_format", default = "default_hint_hl")]
+    #[serde(with = "cgcolor_format")]
     pub hint_hl_color: CFRetained<CGColor>,
-    #[serde(with = "nsfont_format", default = "default_menu_font")]
+    #[serde(with = "nsfont_format")]
     pub menu_font: Retained<NSFont>,
-    #[serde(default = "default_menu_margin")]
     pub menu_margin_size: u8,
-    #[serde(with = "cgcolor_format", default = "default_menu_bg")]
+    #[serde(with = "cgcolor_format")]
     pub menu_bg_color: CFRetained<CGColor>,
-    #[serde(with = "cgcolor_format", default = "default_menu_fg")]
+    #[serde(with = "cgcolor_format")]
     pub menu_fg_color: CFRetained<CGColor>,
-    #[serde(with = "cgcolor_format", default = "default_menu_hl")]
+    #[serde(with = "cgcolor_format")]
     pub menu_hl_color: CFRetained<CGColor>,
-    #[serde(with = "cgcolor_format", default = "default_menu_text_hl")]
+    #[serde(with = "cgcolor_format")]
     pub menu_text_hl_color: CFRetained<CGColor>,
-    #[serde(with = "cgcolor_format", default = "default_menu_header_hl")]
+    #[serde(with = "cgcolor_format")]
     pub menu_header_hl_color: CFRetained<CGColor>,
-    #[serde(with = "cgcolor_format", default = "default_menu_error_hl")]
+    #[serde(with = "cgcolor_format")]
     pub menu_error_hl_color: CFRetained<CGColor>,
-    #[serde(with = "vec_cgcolor_format", default = "default_frame_colors")]
+    #[serde(with = "vec_cgcolor_format")]
     pub frame_colors: Vec<CFRetained<CGColor>>,
-    #[serde(with = "cgcolor_format", default = "default_shadow_color")]
+    #[serde(with = "cgcolor_format")]
     pub shadow_color: CFRetained<CGColor>,
-    #[serde(default = "default_enable_animation")]
     pub enable_animation: bool,
 }
 
 pub(super) fn default_hint_font() -> Retained<NSFont> {
     NSFont::fontWithName_size(ns_string!("Andale Mono"), 12.0).expect("Default font should exist.")
-}
-fn default_hint_margin() -> u8 {
-    3
 }
 pub(super) fn default_hint_bg() -> CFRetained<CGColor> {
     color_from_hex("#769ff0d0")
@@ -53,73 +48,34 @@ pub(super) fn default_hint_bg() -> CFRetained<CGColor> {
 pub(super) fn default_hint_fg() -> CFRetained<CGColor> {
     color_from_hex("#111726ff")
 }
-fn default_hint_hl() -> CFRetained<CGColor> {
-    color_from_hex("#11172620")
-}
-fn default_menu_font() -> Retained<NSFont> {
-    NSFont::fontWithName_size(ns_string!("Andale Mono"), 20.0).expect("Default font should exist.")
-}
-fn default_menu_margin() -> u8 {
-    10
-}
-fn default_menu_bg() -> CFRetained<CGColor> {
-    color_from_hex("#111726dd")
-}
-fn default_menu_fg() -> CFRetained<CGColor> {
-    color_from_hex("#a3aed2ff")
-}
-fn default_menu_hl() -> CFRetained<CGColor> {
-    color_from_hex("#769ff0d0")
-}
-fn default_menu_text_hl() -> CFRetained<CGColor> {
-    color_from_hex("#9ece6aff")
-}
-fn default_menu_header_hl() -> CFRetained<CGColor> {
-    color_from_hex("#e0af68ff")
-}
-fn default_menu_error_hl() -> CFRetained<CGColor> {
-    color_from_hex("#f7768eff")
-}
-fn default_frame_colors() -> Vec<CFRetained<CGColor>> {
-    vec![
-        color_from_hex("#e0af68ff"),
-        color_from_hex("#9ece6aff"),
-        color_from_hex("#bb9af7ff"),
-        color_from_hex("#f7768eff"),
-    ]
-}
-fn default_shadow_color() -> CFRetained<CGColor> {
-    color_from_hex("#414868d0")
-}
-fn default_enable_animation() -> bool {
-    true
-}
 
 impl Default for GlyphlowTheme {
     fn default() -> Self {
         Self {
             hint_font: default_hint_font(),
-            hint_margin_size: default_hint_margin(),
+            hint_margin_size: 3,
             hint_bg_color: default_hint_bg(),
             hint_fg_color: default_hint_fg(),
-            hint_hl_color: default_hint_hl(),
-            menu_font: default_menu_font(),
-            menu_margin_size: default_menu_margin(),
-            menu_bg_color: default_menu_bg(),
-            menu_fg_color: default_menu_fg(),
-            menu_hl_color: default_menu_hl(),
-            menu_text_hl_color: default_menu_text_hl(),
-            menu_header_hl_color: default_menu_header_hl(),
-            menu_error_hl_color: default_menu_error_hl(),
-            frame_colors: default_frame_colors(),
-            shadow_color: default_shadow_color(),
-            enable_animation: default_enable_animation(),
+            hint_hl_color: color_from_hex("#11172620"),
+            menu_font: NSFont::fontWithName_size(ns_string!("Andale Mono"), 20.0)
+                .expect("Default font should exist."),
+            menu_margin_size: 10,
+            menu_bg_color: color_from_hex("#111726dd"),
+            menu_fg_color: color_from_hex("#a3aed2ff"),
+            menu_hl_color: color_from_hex("#769ff0d0"),
+            menu_text_hl_color: color_from_hex("#9ece6aff"),
+            menu_header_hl_color: color_from_hex("#e0af68ff"),
+            menu_error_hl_color: color_from_hex("#f7768eff"),
+            frame_colors: vec![
+                color_from_hex("#e0af68ff"),
+                color_from_hex("#9ece6aff"),
+                color_from_hex("#bb9af7ff"),
+                color_from_hex("#f7768eff"),
+            ],
+            shadow_color: color_from_hex("#414868d0"),
+            enable_animation: true,
         }
     }
-}
-
-pub(super) fn default_theme() -> GlyphlowTheme {
-    GlyphlowTheme::default()
 }
 
 fn hex_to_rgba(hex: &str) -> Option<(f64, f64, f64, f64)> {

@@ -1,27 +1,27 @@
 use crate::ModifierKey;
 use monio::{Button, Key};
 
+/// The modifiers that are held down around a click, in the order they are
+/// written. Tab is not one of them: it picks the button instead.
+const HELD: [ModifierKey; 4] = [
+    ModifierKey::Shift,
+    ModifierKey::Ctrl,
+    ModifierKey::Alt,
+    ModifierKey::Meta,
+];
+
 /// The modifier keys the user has tapped while filtering/grid-moving.
 #[derive(Debug, Default, Clone, Copy)]
-pub(crate) struct ClickModifiers {
-    shift: bool,
-    ctrl: bool,
-    alt: bool,
-    meta: bool,
-    tab: bool,
-}
+pub(crate) struct ClickModifiers([bool; 5]);
 
 impl ClickModifiers {
+    fn is_held(&self, key: ModifierKey) -> bool {
+        self.0[key as usize]
+    }
+
     /// Flip `key`, the way tapping it a second time does.
     pub(crate) fn toggle(&mut self, key: ModifierKey) {
-        let slot = match key {
-            ModifierKey::Shift => &mut self.shift,
-            ModifierKey::Ctrl => &mut self.ctrl,
-            ModifierKey::Alt => &mut self.alt,
-            ModifierKey::Meta => &mut self.meta,
-            ModifierKey::Tab => &mut self.tab,
-        };
-        *slot = !*slot;
+        self.0[key as usize] = !self.0[key as usize];
     }
 
     pub(crate) fn reset(&mut self) {
@@ -29,19 +29,14 @@ impl ClickModifiers {
     }
 
     pub(crate) fn is_active(&self) -> bool {
-        self.shift || self.ctrl || self.alt || self.meta || self.tab
+        self.0.contains(&true)
     }
 
     /// The held modifiers, in the order they are written.
     fn held(&self) -> impl Iterator<Item = ModifierKey> + '_ {
-        [
-            (self.shift, ModifierKey::Shift),
-            (self.ctrl, ModifierKey::Ctrl),
-            (self.alt, ModifierKey::Alt),
-            (self.meta, ModifierKey::Meta),
-        ]
-        .into_iter()
-        .filter_map(|(held, key)| held.then_some(key))
+        HELD.into_iter()
+            .zip(&self.0)
+            .filter_map(|(key, &held)| held.then_some(key))
     }
 
     /// The keys to hold down around a click.
@@ -50,11 +45,15 @@ impl ClickModifiers {
     }
 
     pub(crate) fn click_type(&self) -> &'static str {
-        if self.tab { "Right" } else { "Left" }
+        if self.is_held(ModifierKey::Tab) {
+            "Right"
+        } else {
+            "Left"
+        }
     }
 
     pub(crate) fn button(&self) -> Button {
-        if self.tab {
+        if self.is_held(ModifierKey::Tab) {
             Button::Right
         } else {
             Button::Left

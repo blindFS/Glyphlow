@@ -32,17 +32,8 @@ pub enum FilterMode {
     OCR,
 }
 
-impl FilterMode {
-    pub(crate) fn to_app_mode(self) -> Mode {
-        match self {
-            FilterMode::WordPicking => Mode::WordPicking,
-            FilterMode::Generic => Mode::Filtering,
-            FilterMode::OCR => Mode::OCRResultFiltering,
-        }
-    }
-}
-
 /// A modifier key Glyphlow can hold down on the user's behalf.
+#[repr(usize)]
 #[derive(Debug, PartialEq, Eq, Clone, Copy, Serialize, Deserialize)]
 pub enum ModifierKey {
     Shift,
@@ -149,17 +140,16 @@ pub enum AppSignal {
 
 #[derive(Debug, PartialEq, Clone, Copy)]
 pub enum Mode {
-    Filtering,
     Idle,
+    /// Filtering hints, in the given filtering mode.
+    Filtering(FilterMode),
     /// A keyed menu is up, and `MenuScope` says which rows it offers.
     Menu(MenuScope),
     /// A dictionary is on screen. Not a menu: it is scrolled by the keys
     /// [`MenuScope::Scroll`] resolves.
     DictionaryScrolling,
-    WordPicking,
     /// A search is open, started from the given filtering mode.
     Searching(FilterMode),
-    OCRResultFiltering,
     /// The recursive grid is up, waiting for a cell key, Enter, Backspace or Esc.
     Grid,
     /// A notification is on screen; any key dismisses everything.

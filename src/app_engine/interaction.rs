@@ -1,6 +1,6 @@
 use super::AppEngine;
 use crate::{
-    Mode, ScrollAction, TextAction,
+    FilterMode, Mode, ScrollAction, TextAction,
     action::{
         WordPicker, get_dictionary_attributed_string, screen_shot, text_from_clipboard,
         text_to_clipboard,
@@ -262,7 +262,7 @@ impl AppEngine {
                 }
             }
             TextAction::Split => {
-                self.set_mode(Mode::WordPicking);
+                self.set_mode(Mode::Filtering(FilterMode::WordPicking));
                 self.clear_cache();
                 let (w, h) = self.drawer.current_screen_frame.size();
                 let screen_ratio = w / (h + 0.01);
