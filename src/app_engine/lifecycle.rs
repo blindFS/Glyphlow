@@ -58,7 +58,6 @@ impl AppEngine {
         self.word_picker = None;
         self.ocr_cache = None;
         self.clear_hints();
-        self.hint_boxes.clear();
         self.element_cache.clear();
         self.hint_prefix.clear();
         self.search_prefix.clear();

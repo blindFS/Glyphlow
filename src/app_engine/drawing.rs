@@ -55,10 +55,8 @@ impl AppEngine {
 
     /// Remove the hint layers. Only safe on deactivation or when a single match
     /// remains — both end hint filtering.
-    pub(super) fn clear_hints(&self) {
-        for hb in self.hint_boxes.iter() {
-            hb.free();
-        }
+    pub(super) fn clear_hints(&mut self) {
+        self.hint_boxes.drain(..).for_each(|hb| hb.free());
     }
 
     pub(super) fn select(&mut self, eoi: ElementOfInterest) {

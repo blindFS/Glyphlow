@@ -193,6 +193,7 @@ fn main() {
                 TestEvent::ClearSignals,
                 TestEvent::PressKey(Key::Enter),
                 TestEvent::ExpectSignal(AppSignal::FinishSearch(FilterMode::Generic)),
+                TestEvent::ExpectMode(Mode::Filtering(FilterMode::Generic)),
                 TestEvent::ReleaseKey(Key::Enter),
                 TestEvent::SetMode(Mode::Searching(FilterMode::Generic)),
                 TestEvent::ClearSignals,
@@ -844,6 +845,23 @@ fn main() {
                 TestEvent::ExpectMode(Mode::WaitAndDeactivate),
             ],
         },
+        Scenario::new(
+            "Scenario 30: Filtering deactivation claims the mode once",
+            vec![
+                TestEvent::SetMode(Mode::Filtering(FilterMode::Generic)),
+                TestEvent::ClearSignals,
+                TestEvent::PressKey(Key::Escape),
+                TestEvent::ExpectMode(Mode::Idle),
+                TestEvent::ExpectSignal(AppSignal::DeActivate),
+                TestEvent::ReleaseKey(Key::Escape),
+                TestEvent::ClearSignals,
+                // The listener already moved to Idle, so another key is not
+                // read as a second hint-mode deactivation.
+                TestEvent::PressKey(Key::Space),
+                TestEvent::ExpectNoSignal,
+                TestEvent::ReleaseKey(Key::Space),
+            ],
+        ),
     ];
 
     let rt = tokio::runtime::Builder::new_current_thread()
