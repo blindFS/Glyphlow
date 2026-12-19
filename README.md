@@ -248,6 +248,7 @@ keeps its default instead of failing to load.
 | `visibility_checking_level` | Rigor level for checking if an element is visible (`Loosest`, `Loose`, `Medium`, `Strict`) | `Loose` |
 | `electron_initial_wait_ms` | Delay for Electron-based apps to bootstrap | `100` |
 | `hint_keys` | Keys used to label hints, in assignment order | `ABCDEFGHIJKLMNOPQRSTUVWXYZ` |
+| `apps` | Per-app overrides keyed by bundle id, see [Per-App Overrides](#per-app-overrides) | `{}` |
 
 ### Theme Options
 
@@ -271,6 +272,32 @@ keeps its default instead of failing to load.
 | `theme.enable_animation` | Animations for mouse events | `true` |
 
 </details>
+
+### Per-App Overrides
+
+Some settings can be overridden per app through the `apps` table, keyed by
+the app's bundle id (quote the key, since it contains dots). Only the fields
+listed in an app's table are overridden; everything else keeps its global
+value. The overrides take effect while that app is focused and are reverted
+when you switch to another app.
+
+You can find an app's bundle id with
+`osascript -e 'id of app "Safari"'`.
+
+```toml
+[apps."com.apple.Safari"]
+visibility_checking_level = "Strict"
+scroll_distance = 0.1
+
+[apps."com.hnc.Discord"]
+hide_covered_elements = false
+element_min_width = 10
+element_min_height = 10
+```
+
+Overridable fields: `scroll_distance`, `hide_covered_elements`,
+`element_min_width`, `element_min_height`, `image_min_size`,
+`colored_frame_min_size`, `visibility_checking_level`.
 
 ### Example
 
@@ -369,11 +396,6 @@ glyphlow-cli workflow run proofread
 # Emit a completion script for your shell
 glyphlow-cli complete zsh
 ```
-
-## Roadmap
-
-1. [X] nix-flake
-2. [ ] menu bar icon
 
 ## Acknowledgements
 
