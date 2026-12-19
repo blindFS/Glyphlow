@@ -1,6 +1,6 @@
 use super::{AppEngine, drawing::wrong_key_menu_string};
 use crate::{
-    MenuStyle,
+    MenuStyle, Mode,
     ax_element::{CompiledTarget, GetAttribute, SetAttribute, Target},
     config::{CustomTarget, KeyBinding, RoleOfInterest, WorkFlow, WorkFlowAction},
     util::{open_app, pointer_position},
@@ -8,6 +8,18 @@ use crate::{
 use log::Level;
 use monio::Button;
 use std::time::Duration;
+
+/// What the queue does after one workflow action.
+enum Flow {
+    /// Run the next queued action.
+    Next,
+    /// Run the next queued action, then announce `text` if the queue ends here.
+    Finish(&'static str),
+    /// Wait for the user; whatever is queued resumes afterwards.
+    Wait,
+    /// End the run and discard the queue.
+    Stop,
+}
 
 impl AppEngine {
     /// Whether a workflow can run against the current selection and app.
@@ -19,12 +31,11 @@ impl AppEngine {
     }
 
     /// Whether the workflow's `valid_app_ids` restriction admits the focused app.
-    /// `None` means every app.
+    /// `None` and an empty list mean every app.
     fn app_id_allows(&self, wf: &WorkFlow) -> bool {
-        !wf.valid_app_ids.as_ref().is_some_and(|ids| {
-            ids.iter()
-                .all(|id| *id != self.last_app_window_info.bundle_id)
-        })
+        wf.valid_app_ids
+            .as_ref()
+            .is_none_or(|ids| ids.is_empty() || ids.contains(&self.last_app_window_info.bundle_id))
     }
 
     /// Whether the current selection satisfies the workflow's `starting_role`.
@@ -78,6 +89,34 @@ impl AppEngine {
         self.set_simulating_key(false);
     }
 
+    /// `Wait` when the traversal left hints to pick from, `Stop` when it found nothing.
+    fn wait_for_pick_or_stop(&self) -> Flow {
+        if self.element_cache.cache.is_empty() {
+            Flow::Stop
+        } else {
+            Flow::Wait
+        }
+    }
+
+    /// Release the keys a `KeyDown` action left held, newest first.
+    fn release_held_keys(&mut self) {
+        let keys = std::mem::take(&mut self.simulated_keys);
+        if keys.is_empty() {
+            return;
+        }
+        self.simulate_key(|| {
+            for key in keys.iter().rev() {
+                let _ = monio::key_release(*key);
+            }
+        });
+    }
+
+    /// Discard the rest of the running workflow and release its held keys.
+    pub(super) fn end_workflow(&mut self) {
+        self.pending_workflow_actions.clear();
+        self.release_held_keys();
+    }
+
     /// Take the only element a traversal found as the pick, skipping the hints.
     fn take_sole_element(&mut self) -> bool {
         if self.element_cache.cache.len() != 1 {
@@ -88,8 +127,8 @@ impl AppEngine {
         true
     }
 
-    /// Run one workflow action; returns `true` when the queue should stop.
-    fn execute_workflow_action(&mut self, act: &WorkFlowAction) -> bool {
+    /// Run one workflow action and say what the queue does next.
+    fn execute_workflow_action(&mut self, act: &WorkFlowAction) -> Flow {
         // An earlier step may have moved the front window (`Press`, `KeyCombo`),
         // so whatever works on the window has to look it up again.
         if act.reads_front_window() {
@@ -113,99 +152,114 @@ impl AppEngine {
             WorkFlowAction::Repeat(n, actions) => {
                 for round in 0..*n {
                     for (step, action) in actions.iter().enumerate() {
-                        if self.execute_workflow_action(action) {
-                            // The round stopped mid-way: resume with what is left
-                            // of it, then the rounds after it.
-                            let rounds_left = *n - round - 1;
-                            if rounds_left > 0 {
-                                let repeat = WorkFlowAction::Repeat(rounds_left, actions.clone());
-                                self.pending_workflow_actions.push_front(repeat);
+                        let queued_before = self.pending_workflow_actions.len();
+                        match self.execute_workflow_action(action) {
+                            Flow::Next | Flow::Finish(_) => (),
+                            Flow::Stop => return Flow::Stop,
+                            Flow::Wait => {
+                                // Whatever the inner action queued belongs ahead
+                                // of the rest of this round and the rounds after.
+                                let at = self.pending_workflow_actions.len() - queued_before;
+                                let rounds_left = *n - round - 1;
+                                let rest = actions[step + 1..].iter().cloned().chain(
+                                    (rounds_left > 0).then(|| {
+                                        WorkFlowAction::Repeat(rounds_left, actions.clone())
+                                    }),
+                                );
+                                for (offset, action) in rest.enumerate() {
+                                    self.pending_workflow_actions.insert(at + offset, action);
+                                }
+                                return Flow::Wait;
                             }
-                            for rest in actions[step + 1..].iter().rev() {
-                                self.pending_workflow_actions.push_front(rest.clone());
-                            }
-                            return true;
                         }
                     }
                 }
-                return false;
+                return Flow::Next;
             }
             WorkFlowAction::GlyphlowMenu => {
                 match self.selected.as_ref() {
                     Some(eoi) => self.show_element_menu(eoi.role()),
                     None => self.draw_dashboard(),
                 }
-                // HACK: break the loop so the notification will be kept,
-                // basically `GlyphlowMenu` should be a terminal op
-                self.pending_workflow_actions.clear();
-                return true;
+                return Flow::Stop;
             }
             WorkFlowAction::Sleep(ms) => {
                 std::thread::sleep(Duration::from_millis(*ms));
-                return false;
+                return Flow::Next;
             }
             WorkFlowAction::SearchFor(ct) => {
-                match CompiledTarget::new(ct) {
-                    Ok(compiled) => self.activate(Target::Custom(Box::new(compiled))),
-                    Err(e) => {
-                        log::error!("Invalid regex in SearchFor target: {e}");
-                        return true;
+                return match CompiledTarget::new(ct) {
+                    Ok(compiled) => {
+                        self.activate(Target::Custom(Box::new(compiled)));
+                        if self.take_sole_element() {
+                            Flow::Next
+                        } else {
+                            self.wait_for_pick_or_stop()
+                        }
                     }
-                }
-                return !self.take_sole_element();
+                    Err(e) => {
+                        self.notify_then_deactivate(
+                            &format!("Invalid regex in SearchFor target: {e}"),
+                            Level::Error,
+                        );
+                        Flow::Stop
+                    }
+                };
             }
             WorkFlowAction::Activate(target) => {
                 self.activate(target.clone());
-                // The queue resumes
-                return true;
+                return self.wait_for_pick_or_stop();
             }
             WorkFlowAction::OpenApp(bundle_id) => {
                 if let Err(e) = open_app(bundle_id) {
                     self.notify_then_deactivate(&e, Level::Error);
-                    return true;
+                    return Flow::Stop;
                 }
                 log::debug!("Opened app `{bundle_id}`");
-                return false;
+                return Flow::Next;
             }
             WorkFlowAction::ReadClipboard => {
                 self.read_clipboard();
-                // The text action menu takes over from here.
-                return true;
+                // The text action menu takes over; the queue ends here.
+                return Flow::Stop;
             }
             WorkFlowAction::ScreenShot => {
-                self.take_screenshot();
-                // `take_screenshot` finishes the run: it either deactivates or
-                // carries on with the rest of the queue.
-                return true;
+                if self.take_screenshot() {
+                    return Flow::Finish("Screenshot copied to clipboard.");
+                }
+                self.notify_then_deactivate("Failed to take screenshot.", Level::Error);
+                return Flow::Stop;
             }
             WorkFlowAction::Move(x, y) => {
                 self.move_mouse_with_trail(*x, *y);
-                return false;
+                return Flow::Next;
             }
             WorkFlowAction::GridMove => {
                 self.start_grid_session(false);
                 // The queue resumes when Enter accepts a cell.
-                return true;
+                return Flow::Wait;
             }
             WorkFlowAction::GridDrag => {
                 self.start_grid_session(true);
                 // The queue resumes when Enter accepts a cell and the drag ends.
-                return true;
+                return Flow::Wait;
             }
             WorkFlowAction::KeyCombo(kb) => {
                 self.simulate_key(|| {
                     key_down(kb);
                     key_up(kb);
                 });
-                return false;
+                return Flow::Next;
             }
             WorkFlowAction::KeyDown(kb) => {
                 self.simulate_key(|| key_down(kb));
-                return false;
+                self.simulated_keys.extend(kb.keys.iter().copied());
+                return Flow::Next;
             }
             WorkFlowAction::KeyUp(kb) => {
                 self.simulate_key(|| key_up(kb));
-                return false;
+                self.simulated_keys.retain(|k| !kb.keys.contains(k));
+                return Flow::Next;
             }
             _ => (),
         }
@@ -228,10 +282,10 @@ impl AppEngine {
                     &format!("Cannot read the pointer position for {act:?}"),
                     Level::Error,
                 );
-                return true;
+                return Flow::Stop;
             };
             self.simulate_click_with_modifiers(x, y, button);
-            return false;
+            return Flow::Next;
         }
 
         let Some(selected) = self.selected.as_ref() else {
@@ -239,13 +293,13 @@ impl AppEngine {
                 &format!("Running a workflow action with no element selected. {act:?}"),
                 Level::Error,
             );
-            return true;
+            return Flow::Stop;
         };
 
         let (x, y) = selected.frame.center();
         if matches!(act, WorkFlowAction::Hover) {
             self.move_mouse_with_trail(x, y);
-            return false;
+            return Flow::Next;
         }
 
         let Some(element) = selected.element() else {
@@ -253,7 +307,7 @@ impl AppEngine {
                 &format!("Running a workflow action with no accessibility element. {act:?}"),
                 Level::Error,
             );
-            return true;
+            return Flow::Stop;
         };
 
         let context = &selected.context;
@@ -281,11 +335,9 @@ impl AppEngine {
                     info.push_styled("Mouse Pos", MenuStyle::Header)
                         .push(&format!(": x: {x}, y: {y}\n"));
                 }
+                self.set_mode(Mode::WaitAndDeactivate);
                 self.notify_styled(info, Level::Debug);
-                // HACK: break the loop so the notification will be kept,
-                // basically `Debug` should be a terminal op
-                self.pending_workflow_actions.clear();
-                return true;
+                return Flow::Stop;
             }
             WorkFlowAction::Select => {
                 let len = context
@@ -298,16 +350,26 @@ impl AppEngine {
             }
             _ => (),
         }
-        false
+        Flow::Next
     }
 
     pub(super) fn execute_pending_workflow_actions(&mut self) {
+        let mut finish = None;
         while let Some(act) = self.pending_workflow_actions.pop_front() {
-            if self.execute_workflow_action(&act) {
-                return;
-            };
+            match self.execute_workflow_action(&act) {
+                Flow::Next => finish = None,
+                Flow::Finish(text) => finish = Some(text),
+                Flow::Wait => return,
+                Flow::Stop => {
+                    self.end_workflow();
+                    return;
+                }
+            }
         }
-        self.notify_then_deactivate("Done", Level::Trace);
+        match finish {
+            Some(text) => self.notify_then_deactivate(text, Level::Info),
+            None => self.notify_then_deactivate("Done", Level::Trace),
+        }
     }
 
     /// End an interaction a workflow was waiting on: carry on with the rest of

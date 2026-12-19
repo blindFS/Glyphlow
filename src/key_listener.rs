@@ -75,6 +75,7 @@ impl KeyListener {
                 let key_char = key.to_char();
                 if key_char == ' ' {
                     self.send(AppSignal::DeActivate);
+                    *state = Mode::Idle;
                 } else {
                     self.send(AppSignal::HintFilter(key_char, mode));
                 }
@@ -111,7 +112,10 @@ impl KeyListener {
             Mode::Filtering(mode) => self.handle_filter_key(&key, state, mode),
             Mode::Searching(mode) => {
                 match key {
-                    Key::Enter => self.send(AppSignal::FinishSearch(mode)),
+                    Key::Enter => {
+                        self.send(AppSignal::FinishSearch(mode));
+                        *state = Mode::Filtering(mode);
+                    }
                     Key::ShiftLeft | Key::ShiftRight => (),
                     Key::Escape => {
                         self.send(AppSignal::DeActivate);

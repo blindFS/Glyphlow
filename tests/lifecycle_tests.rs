@@ -3,7 +3,7 @@ use glyphlow::{
     ScrollAction, TextAction,
     action::text_to_clipboard,
     ax_element::Target,
-    config::{GlyphlowConfig, RoleOfInterest, WorkFlow, WorkFlowAction},
+    config::{CustomTarget, GlyphlowConfig, RoleOfInterest, WorkFlow, WorkFlowAction},
 };
 use monio::Key;
 use objc2::MainThreadMarker;
@@ -193,6 +193,7 @@ fn main() {
                 TestEvent::ClearSignals,
                 TestEvent::PressKey(Key::Enter),
                 TestEvent::ExpectSignal(AppSignal::FinishSearch(FilterMode::Generic)),
+                TestEvent::ExpectMode(Mode::Filtering(FilterMode::Generic)),
                 TestEvent::ReleaseKey(Key::Enter),
                 TestEvent::SetMode(Mode::Searching(FilterMode::Generic)),
                 TestEvent::ClearSignals,
@@ -733,6 +734,132 @@ fn main() {
                 TestEvent::ClearMessages,
                 TestEvent::SendSignal(AppSignal::ActOnEnter),
                 TestEvent::ExpectMessage("No relevant UI elements found.".into()),
+            ],
+        ),
+        Scenario {
+            name: "Scenario 26: An empty app restriction allows every app",
+            config: {
+                let mut config = GlyphlowConfig::default();
+                config.workflows.push(WorkFlow {
+                    display: "Empty Apps".into(),
+                    key: "Z".into(),
+                    valid_app_ids: Some(vec![]),
+                    starting_role: RoleOfInterest::Any,
+                    actions: vec![WorkFlowAction::OpenApp("com.example.missing".into())],
+                });
+                config
+            },
+            events: vec![
+                TestEvent::SetMode(Mode::Idle),
+                TestEvent::SendSignal(AppSignal::RunWorkFlowByName("Empty Apps".into())),
+                TestEvent::ExpectMessage("No app with bundle id `com.example.missing`".into()),
+                TestEvent::ExpectMode(Mode::WaitAndDeactivate),
+            ],
+        },
+        Scenario {
+            name: "Scenario 27: An invalid SearchFor regex ends the run with a report",
+            config: {
+                let mut config = GlyphlowConfig::default();
+                config.workflows.push(WorkFlow {
+                    display: "Bad Regex".into(),
+                    key: "Z".into(),
+                    valid_app_ids: None,
+                    starting_role: RoleOfInterest::Any,
+                    actions: vec![WorkFlowAction::SearchFor(CustomTarget {
+                        role: "MenuItem".into(),
+                        title: Some("[".into()),
+                        ..Default::default()
+                    })],
+                });
+                config
+            },
+            events: vec![
+                TestEvent::SetMode(Mode::Idle),
+                TestEvent::SendSignal(AppSignal::RunWorkFlowByName("Bad Regex".into())),
+                TestEvent::ExpectMode(Mode::WaitAndDeactivate),
+            ],
+        },
+        Scenario {
+            name: "Scenario 28: ReadClipboard ends the workflow instead of queueing on",
+            config: {
+                let mut config = GlyphlowConfig::default();
+                config.workflows.push(WorkFlow {
+                    display: "Clip Then Missing App".into(),
+                    key: "Z".into(),
+                    valid_app_ids: None,
+                    starting_role: RoleOfInterest::Any,
+                    actions: vec![
+                        WorkFlowAction::ReadClipboard,
+                        WorkFlowAction::OpenApp("com.example.missing".into()),
+                    ],
+                });
+                config
+            },
+            events: vec![
+                TestEvent::SetClipboard("clipboard text".into()),
+                TestEvent::SetMode(Mode::Idle),
+                TestEvent::SendSignal(AppSignal::RunWorkFlowByName(
+                    "Clip Then Missing App".into(),
+                )),
+                TestEvent::ExpectMode(Mode::Menu(MenuScope::Text)),
+                TestEvent::ClearMessages,
+                TestEvent::SendSignal(AppSignal::TextAction(TextAction::Copy)),
+                TestEvent::ExpectMessage("Copied to clipboard.".into()),
+                TestEvent::ExpectMode(Mode::WaitAndDeactivate),
+            ],
+        },
+        Scenario {
+            name: "Scenario 29: A nested Repeat resumes inner work before outer rest",
+            config: {
+                let mut config = GlyphlowConfig::default();
+                config.workflows.push(WorkFlow {
+                    display: "Nested Repeat".into(),
+                    key: "Z".into(),
+                    valid_app_ids: None,
+                    starting_role: RoleOfInterest::Any,
+                    actions: vec![WorkFlowAction::Repeat(
+                        2,
+                        vec![
+                            WorkFlowAction::Repeat(
+                                2,
+                                vec![
+                                    WorkFlowAction::GridMove,
+                                    WorkFlowAction::OpenApp("missing.inner".into()),
+                                ]
+                                .into(),
+                            ),
+                            WorkFlowAction::OpenApp("missing.outer".into()),
+                        ]
+                        .into(),
+                    )],
+                });
+                config
+            },
+            events: vec![
+                TestEvent::SetMode(Mode::Idle),
+                TestEvent::SendSignal(AppSignal::RunWorkFlowByName("Nested Repeat".into())),
+                TestEvent::ExpectMode(Mode::Grid),
+                TestEvent::ClearMessages,
+                TestEvent::SendSignal(AppSignal::GridAccept),
+                TestEvent::ExpectMessage("No app with bundle id `missing.inner`".into()),
+                TestEvent::ExpectMode(Mode::WaitAndDeactivate),
+            ],
+        },
+        Scenario::new(
+            "Scenario 30: Filtering deactivation claims the mode once",
+            vec![
+                TestEvent::SetMode(Mode::Filtering(FilterMode::Generic)),
+                TestEvent::ClearSignals,
+                TestEvent::PressKey(Key::Escape),
+                TestEvent::ExpectMode(Mode::Idle),
+                TestEvent::ExpectSignal(AppSignal::DeActivate),
+                TestEvent::ReleaseKey(Key::Escape),
+                TestEvent::ClearSignals,
+                // The listener already moved to Idle, so another key is not
+                // read as a second hint-mode deactivation.
+                TestEvent::PressKey(Key::Space),
+                TestEvent::ExpectNoSignal,
+                TestEvent::ReleaseKey(Key::Space),
             ],
         ),
     ];

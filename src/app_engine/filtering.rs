@@ -51,7 +51,7 @@ impl AppEngine {
     }
 
     fn take_element_hint(&mut self, idx: usize) {
-        if let Some(eoi) = self.element_cache.cache.get(idx)
+        if let Some(eoi) = self.element_cache.cache.get(idx).cloned()
             && let Some(element) = eoi.element()
         {
             if self.target != Target::Text {
@@ -196,6 +196,10 @@ impl AppEngine {
 
     /// Type into the search prefix, debouncing the re-filter that follows.
     pub(super) fn filter_by_search(&mut self, key_char: char, mode: FilterMode) {
+        // Signals already queued when the search closed must not reopen it.
+        if !self.is_searching {
+            return;
+        }
         if key_char == BACKSPACE_CHAR {
             if self.search_prefix.is_empty() {
                 self.is_searching = false;
