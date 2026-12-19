@@ -50,7 +50,7 @@ impl AppEngine {
         self.clear_drawing();
         self.selected = None;
         self.hint_width = 0;
-        self.pending_workflow_actions.clear();
+        self.end_workflow();
         self.set_mode(Mode::Idle);
     }
 
@@ -72,6 +72,7 @@ impl AppEngine {
     }
 
     pub(super) fn notify_then_deactivate(&mut self, text: &str, log_level: Level) {
+        self.end_workflow();
         self.set_mode(Mode::WaitAndDeactivate);
         self.notify(text, log_level);
     }

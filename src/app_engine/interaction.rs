@@ -417,8 +417,8 @@ impl AppEngine {
     }
 
     /// Screenshot the selection, or the whole focused window when nothing is
-    /// selected, and put it on the clipboard.
-    pub(super) fn take_screenshot(&mut self) {
+    /// selected, and put it on the clipboard. Returns whether it succeeded.
+    pub(super) fn take_screenshot(&mut self) -> bool {
         self.clear_cache();
         self.clear_drawing();
         sleep(Duration::from_millis(OVERLAY_CLEAR_SETTLE_IN_MS));
@@ -427,11 +427,7 @@ impl AppEngine {
             .as_ref()
             .map(|eoi| eoi.frame)
             .unwrap_or(self.last_app_window_info.frame);
-        if screen_shot(&frame) {
-            self.resume_or_notify_deactivate("Screenshot copied to clipboard.");
-        } else {
-            self.notify_then_deactivate("Failed to take screenshot.", Level::Error);
-        }
+        screen_shot(&frame)
     }
 
     /// Run a user-defined text action.

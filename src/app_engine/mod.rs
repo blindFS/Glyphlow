@@ -6,6 +6,7 @@ use crate::{
     user_interface::{HintBox, UIDrawer, get_screen_frames},
     util::{AppWindowInfo, Frame},
 };
+use monio::Key;
 use objc2::MainThreadMarker;
 use std::{
     collections::VecDeque,
@@ -74,6 +75,8 @@ pub struct AppEngine {
     pub(super) click_modifiers: ClickModifiers,
     /// Actions of a workflow that is waiting for the user to pick an element.
     pub(super) pending_workflow_actions: VecDeque<WorkFlowAction>,
+    /// Keys synthesized with `KeyDown` that have not been released yet.
+    pub(super) simulated_keys: Vec<Key>,
     /// The recursive grid, while one is up.
     pub(super) grid: Option<GridSession>,
 }
@@ -122,6 +125,7 @@ impl AppEngine {
             multi_selection: MultiSelection::default(),
             click_modifiers: ClickModifiers::default(),
             pending_workflow_actions: VecDeque::new(),
+            simulated_keys: vec![],
             grid: None,
         }
     }
