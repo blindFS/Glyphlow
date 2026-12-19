@@ -14,7 +14,9 @@ use objc2::{
 };
 use objc2_app_kit::{NSFont, NSFontAttributeName, NSForegroundColorAttributeName};
 use objc2_core_foundation::CGSize;
-use objc2_foundation::{NSMutableAttributedString, NSPoint, NSRange, NSRect, NSSize, NSString};
+use objc2_foundation::{
+    NSAttributedString, NSMutableAttributedString, NSPoint, NSRange, NSRect, NSSize, NSString,
+};
 use objc2_quartz_core::{CALayer, CATextLayer, CATransaction};
 use std::cell::Cell;
 use std::ops::Range;
@@ -97,6 +99,18 @@ impl Menu {
     fn free(&self) {
         self.text_layer.removeFromSuperlayer();
         self.container.removeFromSuperlayer();
+    }
+
+    /// Drop the text and its attributes, so a hidden menu does not keep a large
+    /// dictionary entry and its rendered backing store alive.
+    fn clear_content(&self) {
+        self.drawn.set(None);
+        unsafe { self.text_layer.setString(None) };
+        let zero = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(0.0, 0.0));
+        self.text_layer.setFrame(zero);
+        self.container.setFrame(zero);
+        self.menu_string
+            .setAttributedString(&NSAttributedString::new());
     }
 
     fn load_theme(&self, theme: &GlyphlowTheme) {
@@ -551,7 +565,7 @@ impl UIDrawer {
 
     pub fn clear(&mut self) {
         without_animations! {
-            self.menu.drawn.set(None);
+            self.menu.clear_content();
             self.menu.hide();
             self.search_bar.hide();
             self.selected_frame.set(None);
@@ -744,5 +758,25 @@ mod restyle_plan_tests {
         #[case] expected: Vec<(Range<usize>, Option<MenuStyle>)>,
     ) {
         assert_eq!(restyle_plan(&previous, &spans), expected);
+    }
+}
+
+#[cfg(test)]
+mod clear_content_tests {
+    use super::*;
+
+    #[test]
+    fn clearing_drops_the_text_and_shrinks_the_layers() {
+        let menu = Menu::new(&GlyphlowTheme::default());
+        let text = NSString::from_str("a long dictionary entry");
+        menu.menu_string.mutableString().setString(&text);
+        unsafe { menu.text_layer.setString(Some(&menu.menu_string)) };
+
+        menu.clear_content();
+
+        assert_eq!(menu.menu_string.length(), 0);
+        assert!(menu.text_layer.string().is_none());
+        assert_eq!(menu.text_layer.frame().size.height, 0.0);
+        assert_eq!(menu.container.frame().size.width, 0.0);
     }
 }
