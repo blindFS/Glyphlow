@@ -89,9 +89,9 @@ impl AppEngine {
         self.set_simulating_key(false);
     }
 
-    /// `Wait` unless the traversal already ended the run (nothing was found).
-    fn wait_unless_ended(&self) -> Flow {
-        if self.mode() == Mode::WaitAndDeactivate {
+    /// `Wait` when the traversal left hints to pick from, `Stop` when it found nothing.
+    fn wait_for_pick_or_stop(&self) -> Flow {
+        if self.element_cache.cache.is_empty() {
             Flow::Stop
         } else {
             Flow::Wait
@@ -194,7 +194,7 @@ impl AppEngine {
                         if self.take_sole_element() {
                             Flow::Next
                         } else {
-                            self.wait_unless_ended()
+                            self.wait_for_pick_or_stop()
                         }
                     }
                     Err(e) => {
@@ -208,7 +208,7 @@ impl AppEngine {
             }
             WorkFlowAction::Activate(target) => {
                 self.activate(target.clone());
-                return self.wait_unless_ended();
+                return self.wait_for_pick_or_stop();
             }
             WorkFlowAction::OpenApp(bundle_id) => {
                 if let Err(e) = open_app(bundle_id) {
