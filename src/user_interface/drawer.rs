@@ -106,9 +106,6 @@ impl Menu {
     fn clear_content(&self) {
         self.drawn.set(None);
         unsafe { self.text_layer.setString(None) };
-        let zero = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(0.0, 0.0));
-        self.text_layer.setFrame(zero);
-        self.container.setFrame(zero);
         self.menu_string
             .setAttributedString(&NSAttributedString::new());
     }
@@ -766,7 +763,7 @@ mod clear_content_tests {
     use super::*;
 
     #[test]
-    fn clearing_drops_the_text_and_shrinks_the_layers() {
+    fn clearing_drops_the_text() {
         let menu = Menu::new(&GlyphlowTheme::default());
         let text = NSString::from_str("a long dictionary entry");
         menu.menu_string.mutableString().setString(&text);
@@ -776,7 +773,5 @@ mod clear_content_tests {
 
         assert_eq!(menu.menu_string.length(), 0);
         assert!(menu.text_layer.string().is_none());
-        assert_eq!(menu.text_layer.frame().size.height, 0.0);
-        assert_eq!(menu.container.frame().size.width, 0.0);
     }
 }
