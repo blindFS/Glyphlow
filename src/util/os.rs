@@ -10,7 +10,7 @@ use core_foundation::{
 };
 use objc2::rc::Retained;
 use objc2_app_kit::{NSRunningApplication, NSWorkspace, NSWorkspaceOpenConfiguration};
-use objc2_foundation::NSString;
+use objc2_foundation::{NSString, NSURL};
 
 use super::Frame;
 use crate::ax_element::GetAttribute;
@@ -182,6 +182,62 @@ pub fn open_app(bundle_id: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Normalise selected text into a URL, or `None` when it does not look like
+/// one. Bare hosts (`example.com`, `localhost:3000`) get `https://`; anything
+/// already carrying a scheme is kept as written.
+pub(crate) fn normalize_url(text: &str) -> Option<String> {
+    let text = text.trim();
+    if text.is_empty() || text.chars().any(char::is_whitespace) {
+        return None;
+    }
+    if has_url_scheme(text) {
+        return Some(text.to_owned());
+    }
+    let host = text
+        .split(['/', '?', '#'])
+        .next()
+        .unwrap_or_default()
+        .split(':')
+        .next()
+        .unwrap_or_default();
+    let looks_like_host = !host.contains('@')
+        && (host == "localhost"
+            || (host.contains('.') && !host.starts_with('.') && !host.ends_with('.')));
+    looks_like_host.then(|| format!("https://{text}"))
+}
+
+/// Whether `text` starts with a URL scheme. A scheme needs `//` after it, or
+/// is one of the named schemes that never have it; `localhost:3000` is a host
+/// and port, not a scheme.
+fn has_url_scheme(text: &str) -> bool {
+    let Some((scheme, rest)) = text.split_once(':') else {
+        return false;
+    };
+    let valid = scheme
+        .chars()
+        .next()
+        .is_some_and(|c| c.is_ascii_alphabetic())
+        && scheme
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'));
+    let named = ["mailto", "tel", "sms"]
+        .iter()
+        .any(|n| scheme.eq_ignore_ascii_case(n));
+    valid && (rest.starts_with("//") || named)
+}
+
+/// Open `text` as a URL with the system's default handler. Bare hosts get
+/// `https://`; anything that does not look like a URL is rejected.
+pub fn open_url(text: &str) -> Result<(), String> {
+    let url = normalize_url(text).ok_or_else(|| format!("Not a URL `{text}`"))?;
+    let ns_url = NSURL::URLWithString(&NSString::from_str(&url))
+        .ok_or_else(|| format!("Invalid URL `{url}`"))?;
+    NSWorkspace::sharedWorkspace()
+        .openURL(&ns_url)
+        .then_some(())
+        .ok_or_else(|| format!("No app can open `{url}`"))
+}
+
 /// Where the pointer is, in AX coordinates.
 ///
 /// Global display coordinates are already that system: top-left origin, with the
@@ -220,5 +276,35 @@ pub unsafe fn element_at_point(base: AXUIElementRef, x: f64, y: f64) -> Option<A
         }
 
         Some(AXUIElement::wrap_under_create_rule(target))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rstest::rstest;
+
+    #[rstest]
+    #[case::https("https://example.com", Some("https://example.com"))]
+    #[case::http("http://example.com/a?b=c", Some("http://example.com/a?b=c"))]
+    #[case::padded("  https://example.com  ", Some("https://example.com"))]
+    #[case::mailto("mailto:someone@example.com", Some("mailto:someone@example.com"))]
+    #[case::custom_scheme(
+        "shortcuts://run-shortcut?name=Foo",
+        Some("shortcuts://run-shortcut?name=Foo")
+    )]
+    #[case::bare_domain("example.com", Some("https://example.com"))]
+    #[case::bare_domain_path("www.example.com/path?x=1", Some("https://www.example.com/path?x=1"))]
+    #[case::bare_domain_port("example.com:8080/x", Some("https://example.com:8080/x"))]
+    #[case::localhost("localhost:3000", Some("https://localhost:3000"))]
+    #[case::sentence("hello world", None)]
+    #[case::single_word("hello", None)]
+    #[case::empty("", None)]
+    #[case::blank("   ", None)]
+    #[case::leading_dot(".com", None)]
+    #[case::trailing_dot("example.com.", None)]
+    #[case::email("someone@example.com", None)]
+    fn normalizes_text_into_a_url(#[case] text: &str, #[case] expected: Option<&str>) {
+        assert_eq!(normalize_url(text).as_deref(), expected, "text {text:?}");
     }
 }

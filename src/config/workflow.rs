@@ -80,6 +80,8 @@ pub enum WorkFlowAction {
     Activate(Target),
     /// Open the app with this bundle id, or switch to it when it is already running.
     OpenApp(String),
+    /// Open this URL with the default handler; bare hosts get `https://`.
+    OpenUrl(String),
     ReadClipboard,
     ScreenShot,
     Repeat(usize, Box<[WorkFlowAction]>),
@@ -294,6 +296,29 @@ mod tests {
         assert_eq!(
             config.workflows[0].actions,
             [WorkFlowAction::OpenApp("com.apple.Safari".into())]
+        );
+
+        let saved = toml::to_string_pretty(&config).unwrap();
+        let reloaded: GlyphlowConfig = toml::from_str(&saved).unwrap();
+        assert_eq!(reloaded.workflows[0].actions, config.workflows[0].actions);
+    }
+
+    /// `OpenUrl` takes a URL string, and it must survive a save and reload
+    /// unchanged.
+    #[test]
+    fn open_url_action_round_trips_through_toml() {
+        let toml_input = r#"
+            [[workflows]]
+            display = "GitHub"
+            key = "g"
+            starting_role = "Any"
+            actions = [{ OpenUrl = "https://github.com" }]
+        "#;
+
+        let config: GlyphlowConfig = toml::from_str(toml_input).unwrap();
+        assert_eq!(
+            config.workflows[0].actions,
+            [WorkFlowAction::OpenUrl("https://github.com".into())]
         );
 
         let saved = toml::to_string_pretty(&config).unwrap();
