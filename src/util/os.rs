@@ -182,48 +182,22 @@ pub fn open_app(bundle_id: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Normalise selected text into a URL, or `None` when it does not look like
-/// one. Bare hosts (`example.com`, `localhost:3000`) get `https://`; anything
-/// already carrying a scheme is kept as written.
-pub(crate) fn normalize_url(text: &str) -> Option<String> {
+/// Normalise text into a URL, or `None` when it does not look like one. Bare
+/// hosts (`example.com`, `localhost:3000`) get `https://`; a scheme (`//` after
+/// it, or `mailto`/`tel`/`sms`) is kept as written.
+fn normalize_url(text: &str) -> Option<String> {
     let text = text.trim();
-    if text.is_empty() || text.chars().any(char::is_whitespace) {
+    if text.split_whitespace().count() != 1 {
         return None;
     }
-    if has_url_scheme(text) {
-        return Some(text.to_owned());
+    let (head, rest) = text.split_once(':').unwrap_or((text, ""));
+    if rest.starts_with("//") || matches!(head, "mailto" | "tel" | "sms") {
+        return Some(text.into());
     }
-    let host = text
-        .split(['/', '?', '#'])
-        .next()
-        .unwrap_or_default()
-        .split(':')
-        .next()
-        .unwrap_or_default();
-    let looks_like_host = !host.contains('@')
-        && (host == "localhost"
-            || (host.contains('.') && !host.starts_with('.') && !host.ends_with('.')));
-    looks_like_host.then(|| format!("https://{text}"))
-}
-
-/// Whether `text` starts with a URL scheme. A scheme needs `//` after it, or
-/// is one of the named schemes that never have it; `localhost:3000` is a host
-/// and port, not a scheme.
-fn has_url_scheme(text: &str) -> bool {
-    let Some((scheme, rest)) = text.split_once(':') else {
-        return false;
-    };
-    let valid = scheme
-        .chars()
-        .next()
-        .is_some_and(|c| c.is_ascii_alphabetic())
-        && scheme
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'));
-    let named = ["mailto", "tel", "sms"]
-        .iter()
-        .any(|n| scheme.eq_ignore_ascii_case(n));
-    valid && (rest.starts_with("//") || named)
+    let host = head.split(['/', '?', '#']).next()?;
+    (!host.contains('@')
+        && (host == "localhost" || host.contains('.') && host.trim_matches('.') == host))
+        .then(|| format!("https://{text}"))
 }
 
 /// Open `text` as a URL with the system's default handler. Bare hosts get
