@@ -862,6 +862,26 @@ fn main() {
                 TestEvent::ReleaseKey(Key::Space),
             ],
         ),
+        Scenario {
+            name: "Scenario 31: OpenUrl with an invalid URL reports it",
+            config: {
+                let mut config = GlyphlowConfig::default();
+                config.workflows.push(WorkFlow {
+                    display: "Open URL".into(),
+                    key: "U".into(),
+                    valid_app_ids: None,
+                    starting_role: RoleOfInterest::Any,
+                    actions: vec![WorkFlowAction::OpenUrl("not a url".into())],
+                });
+                config
+            },
+            events: vec![
+                TestEvent::SetMode(Mode::Idle),
+                TestEvent::SendSignal(AppSignal::RunWorkFlowByName("Open URL".into())),
+                TestEvent::ExpectMessage("Not a URL `not a url`".into()),
+                TestEvent::ExpectMode(Mode::WaitAndDeactivate),
+            ],
+        },
     ];
 
     let rt = tokio::runtime::Builder::new_current_thread()

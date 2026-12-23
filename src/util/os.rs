@@ -10,7 +10,7 @@ use core_foundation::{
 };
 use objc2::rc::Retained;
 use objc2_app_kit::{NSRunningApplication, NSWorkspace, NSWorkspaceOpenConfiguration};
-use objc2_foundation::NSString;
+use objc2_foundation::{NSString, NSURL};
 
 use super::Frame;
 use crate::ax_element::GetAttribute;
@@ -182,6 +182,36 @@ pub fn open_app(bundle_id: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Normalise text into a URL, or `None` when it does not look like one. Bare
+/// hosts (`example.com`, `localhost:3000`) get `https://`; a scheme (`//` after
+/// it, or `mailto`/`tel`/`sms`) is kept as written.
+fn normalize_url(text: &str) -> Option<String> {
+    let text = text.trim();
+    if text.split_whitespace().count() != 1 {
+        return None;
+    }
+    let (head, rest) = text.split_once(':').unwrap_or((text, ""));
+    if rest.starts_with("//") || matches!(head, "mailto" | "tel" | "sms") {
+        return Some(text.into());
+    }
+    let host = head.split(['/', '?', '#']).next()?;
+    (!host.contains('@')
+        && (host == "localhost" || host.contains('.') && host.trim_matches('.') == host))
+        .then(|| format!("https://{text}"))
+}
+
+/// Open `text` as a URL with the system's default handler. Bare hosts get
+/// `https://`; anything that does not look like a URL is rejected.
+pub fn open_url(text: &str) -> Result<(), String> {
+    let url = normalize_url(text).ok_or_else(|| format!("Not a URL `{text}`"))?;
+    let ns_url = NSURL::URLWithString(&NSString::from_str(&url))
+        .ok_or_else(|| format!("Invalid URL `{url}`"))?;
+    NSWorkspace::sharedWorkspace()
+        .openURL(&ns_url)
+        .then_some(())
+        .ok_or_else(|| format!("No app can open `{url}`"))
+}
+
 /// Where the pointer is, in AX coordinates.
 ///
 /// Global display coordinates are already that system: top-left origin, with the
@@ -220,5 +250,35 @@ pub unsafe fn element_at_point(base: AXUIElementRef, x: f64, y: f64) -> Option<A
         }
 
         Some(AXUIElement::wrap_under_create_rule(target))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rstest::rstest;
+
+    #[rstest]
+    #[case::https("https://example.com", Some("https://example.com"))]
+    #[case::http("http://example.com/a?b=c", Some("http://example.com/a?b=c"))]
+    #[case::padded("  https://example.com  ", Some("https://example.com"))]
+    #[case::mailto("mailto:someone@example.com", Some("mailto:someone@example.com"))]
+    #[case::custom_scheme(
+        "shortcuts://run-shortcut?name=Foo",
+        Some("shortcuts://run-shortcut?name=Foo")
+    )]
+    #[case::bare_domain("example.com", Some("https://example.com"))]
+    #[case::bare_domain_path("www.example.com/path?x=1", Some("https://www.example.com/path?x=1"))]
+    #[case::bare_domain_port("example.com:8080/x", Some("https://example.com:8080/x"))]
+    #[case::localhost("localhost:3000", Some("https://localhost:3000"))]
+    #[case::sentence("hello world", None)]
+    #[case::single_word("hello", None)]
+    #[case::empty("", None)]
+    #[case::blank("   ", None)]
+    #[case::leading_dot(".com", None)]
+    #[case::trailing_dot("example.com.", None)]
+    #[case::email("someone@example.com", None)]
+    fn normalizes_text_into_a_url(#[case] text: &str, #[case] expected: Option<&str>) {
+        assert_eq!(normalize_url(text).as_deref(), expected, "text {text:?}");
     }
 }

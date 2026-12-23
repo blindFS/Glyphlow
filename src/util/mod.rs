@@ -8,7 +8,7 @@ mod text_selection;
 pub use frame::Frame;
 pub use os::{
     AppWindowInfo, check_accessibility_permissions, element_at_point, get_focused_window,
-    move_pointer, open_app, pointer_position,
+    move_pointer, open_app, open_url, pointer_position,
 };
 
 pub(crate) use search::{SEARCH_TERM_SEPARATOR, lower_ascii, search_regex};

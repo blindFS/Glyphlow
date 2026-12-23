@@ -3,7 +3,7 @@ use crate::{
     MenuStyle, Mode,
     ax_element::{CompiledTarget, GetAttribute, SetAttribute, Target},
     config::{CustomTarget, KeyBinding, RoleOfInterest, WorkFlow, WorkFlowAction},
-    util::{open_app, pointer_position},
+    util::{open_app, open_url, pointer_position},
 };
 use log::Level;
 use monio::Button;
@@ -216,6 +216,14 @@ impl AppEngine {
                     return Flow::Stop;
                 }
                 log::debug!("Opened app `{bundle_id}`");
+                return Flow::Next;
+            }
+            WorkFlowAction::OpenUrl(url) => {
+                if let Err(e) = open_url(url) {
+                    self.notify_then_deactivate(&e, Level::Error);
+                    return Flow::Stop;
+                }
+                log::debug!("Opened URL `{url}`");
                 return Flow::Next;
             }
             WorkFlowAction::ReadClipboard => {
