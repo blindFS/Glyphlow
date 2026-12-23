@@ -76,6 +76,9 @@ pub enum WorkFlowAction {
     KeyUp(KeyBinding),
     /// Search for a [`CustomTarget`] and continue with whatever it finds.
     SearchFor(CustomTarget),
+    /// Poll for a [`CustomTarget`] up to this many milliseconds, then continue
+    /// like `SearchFor`.
+    WaitFor(CustomTarget, u64),
     Sleep(u64),
     Activate(Target),
     /// Open the app with this bundle id, or switch to it when it is already running.
@@ -92,7 +95,11 @@ impl WorkFlowAction {
     pub(crate) fn reads_front_window(&self) -> bool {
         matches!(
             self,
-            Self::Activate(_) | Self::SearchFor(_) | Self::GridMove | Self::GridDrag
+            Self::Activate(_)
+                | Self::SearchFor(_)
+                | Self::WaitFor(..)
+                | Self::GridMove
+                | Self::GridDrag
         )
     }
 }
@@ -319,6 +326,36 @@ mod tests {
         assert_eq!(
             config.workflows[0].actions,
             [WorkFlowAction::OpenUrl("https://github.com".into())]
+        );
+
+        let saved = toml::to_string_pretty(&config).unwrap();
+        let reloaded: GlyphlowConfig = toml::from_str(&saved).unwrap();
+        assert_eq!(reloaded.workflows[0].actions, config.workflows[0].actions);
+    }
+
+    /// `WaitFor` takes a target and a timeout, and both must survive a save and
+    /// reload unchanged.
+    #[test]
+    fn wait_for_action_round_trips_through_toml() {
+        let toml_input = r#"
+            [[workflows]]
+            display = "Wait"
+            key = "w"
+            starting_role = "Any"
+            actions = [{ WaitFor = [{ role = "MenuItem", title = "Rewrite" }, 1500] }]
+        "#;
+
+        let config: GlyphlowConfig = toml::from_str(toml_input).unwrap();
+        assert_eq!(
+            config.workflows[0].actions,
+            [WorkFlowAction::WaitFor(
+                CustomTarget {
+                    role: "MenuItem".into(),
+                    title: Some("Rewrite".into()),
+                    ..Default::default()
+                },
+                1500
+            )]
         );
 
         let saved = toml::to_string_pretty(&config).unwrap();

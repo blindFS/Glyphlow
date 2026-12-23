@@ -1,13 +1,16 @@
 use super::{AppEngine, drawing::wrong_key_menu_string};
 use crate::{
     MenuStyle, Mode,
-    ax_element::{CompiledTarget, GetAttribute, SetAttribute, Target},
+    ax_element::{CompiledTarget, ElementSignal, GetAttribute, SetAttribute, Target},
     config::{CustomTarget, KeyBinding, RoleOfInterest, WorkFlow, WorkFlowAction},
     util::{open_app, open_url, pointer_position},
 };
 use log::Level;
 use monio::Button;
-use std::time::Duration;
+use std::time::{Duration, Instant};
+
+/// How long a `WaitFor` poll sleeps between traversals.
+const WAIT_FOR_POLL_INTERVAL_IN_MS: u64 = 100;
 
 /// What the queue does after one workflow action.
 enum Flow {
@@ -127,6 +130,55 @@ impl AppEngine {
         true
     }
 
+    /// Compile `ct`, wait for it when `timeout_ms` is set, then activate it:
+    /// the sole hit is taken, several are offered as hints.
+    fn search_for(&mut self, ct: &CustomTarget, action: &str, timeout_ms: Option<u64>) -> Flow {
+        let compiled = match CompiledTarget::new(ct) {
+            Ok(compiled) => compiled,
+            Err(e) => {
+                self.notify_then_deactivate(
+                    &format!("Invalid regex in {action} target: {e}"),
+                    Level::Error,
+                );
+                return Flow::Stop;
+            }
+        };
+        let target = Target::Custom(Box::new(compiled));
+        if let Some(timeout_ms) = timeout_ms
+            && !self.wait_for_target(&target, timeout_ms)
+        {
+            self.notify_then_deactivate(
+                &format!("{action} timed out after {timeout_ms} ms."),
+                Level::Warn,
+            );
+            return Flow::Stop;
+        }
+        self.activate(target);
+        if self.take_sole_element() {
+            Flow::Next
+        } else {
+            self.wait_for_pick_or_stop()
+        }
+    }
+
+    /// Poll `target` until a traversal finds something or `timeout_ms` passes.
+    fn wait_for_target(&mut self, target: &Target, timeout_ms: u64) -> bool {
+        let deadline = Instant::now().checked_add(Duration::from_millis(timeout_ms));
+        loop {
+            let found = self
+                .ui_element_traverse_on_activation(target.clone())
+                .iter()
+                .any(|signal| matches!(signal, ElementSignal::ElementFound(_)));
+            if found {
+                return true;
+            }
+            if deadline.is_none_or(|deadline| Instant::now() >= deadline) {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(WAIT_FOR_POLL_INTERVAL_IN_MS));
+        }
+    }
+
     /// Run one workflow action and say what the queue does next.
     fn execute_workflow_action(&mut self, act: &WorkFlowAction) -> Flow {
         // An earlier step may have moved the front window (`Press`, `KeyCombo`),
@@ -187,24 +239,9 @@ impl AppEngine {
                 std::thread::sleep(Duration::from_millis(*ms));
                 return Flow::Next;
             }
-            WorkFlowAction::SearchFor(ct) => {
-                return match CompiledTarget::new(ct) {
-                    Ok(compiled) => {
-                        self.activate(Target::Custom(Box::new(compiled)));
-                        if self.take_sole_element() {
-                            Flow::Next
-                        } else {
-                            self.wait_for_pick_or_stop()
-                        }
-                    }
-                    Err(e) => {
-                        self.notify_then_deactivate(
-                            &format!("Invalid regex in SearchFor target: {e}"),
-                            Level::Error,
-                        );
-                        Flow::Stop
-                    }
-                };
+            WorkFlowAction::SearchFor(ct) => return self.search_for(ct, "SearchFor", None),
+            WorkFlowAction::WaitFor(ct, timeout_ms) => {
+                return self.search_for(ct, "WaitFor", Some(*timeout_ms));
             }
             WorkFlowAction::Activate(target) => {
                 self.activate(target.clone());

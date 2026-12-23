@@ -910,6 +910,33 @@ fn main() {
                 TestEvent::ExpectMenuHidden(true),
             ],
         },
+        Scenario {
+            name: "Scenario 33: WaitFor times out when nothing matches",
+            config: {
+                let mut config = GlyphlowConfig::default();
+                config.workflows.push(WorkFlow {
+                    display: "Wait Missing".into(),
+                    key: "W".into(),
+                    valid_app_ids: None,
+                    starting_role: RoleOfInterest::Any,
+                    actions: vec![WorkFlowAction::WaitFor(
+                        CustomTarget {
+                            role: "MenuItem".into(),
+                            title: Some("Missing".into()),
+                            ..Default::default()
+                        },
+                        0,
+                    )],
+                });
+                config
+            },
+            events: vec![
+                TestEvent::SetMode(Mode::Idle),
+                TestEvent::SendSignal(AppSignal::RunWorkFlowByName("Wait Missing".into())),
+                TestEvent::ExpectMessage("WaitFor timed out after 0 ms.".into()),
+                TestEvent::ExpectMode(Mode::WaitAndDeactivate),
+            ],
+        },
     ];
 
     let rt = tokio::runtime::Builder::new_current_thread()
