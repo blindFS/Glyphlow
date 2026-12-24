@@ -402,6 +402,14 @@ impl UIDrawer {
         self.reposition_notifications();
     }
 
+    pub fn hide_menu(&self) {
+        self.menu.hide();
+    }
+
+    pub fn menu_hidden(&self) -> bool {
+        self.menu.container.isHidden()
+    }
+
     pub fn hide_search_bar(&self) {
         self.search_bar.hide();
     }

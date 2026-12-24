@@ -208,6 +208,11 @@ impl AppEngine {
         self.drawer.draw_menu(msg, &self.config.theme);
     }
 
+    /// Whether the menu layer is currently hidden.
+    pub fn menu_hidden(&self) -> bool {
+        self.drawer.menu_hidden()
+    }
+
     /// Draw `scope`'s menu around `prefix` and make it the current mode.
     pub(super) fn show_menu(&self, scope: MenuScope, prefix: &str) {
         self.set_mode(Mode::Menu(scope));
@@ -216,9 +221,10 @@ impl AppEngine {
     }
 
     pub(super) fn draw_menu_rows(&self, scope: MenuScope, prefix: &str, rows: &[MenuRow<'_>]) {
-        let msg = self.menu_string(scope, prefix, rows);
-        if self.menu_visible(scope) {
-            self.draw_menu(&msg.unwrap_or_else(wrong_key_menu_string));
+        match self.menu_string(scope, prefix, rows) {
+            Some(msg) if self.menu_visible(scope) => self.draw_menu(&msg),
+            Some(_) => self.drawer.hide_menu(),
+            None => self.draw_menu(&wrong_key_menu_string()),
         }
     }
 

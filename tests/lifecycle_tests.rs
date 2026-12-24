@@ -102,6 +102,8 @@ enum TestEvent {
     ExpectMessage(String),
     /// Waits as long, and fails if anything was notified at all.
     ExpectNoMessage,
+    /// Waits until the engine's menu layer is hidden (or shown).
+    ExpectMenuHidden(bool),
 }
 
 /// A scenario's fixed inputs.
@@ -882,6 +884,32 @@ fn main() {
                 TestEvent::ExpectMode(Mode::WaitAndDeactivate),
             ],
         },
+        Scenario {
+            name: "Scenario 32: A hidden scrolling menu shows the wrong-key error and clears it on backspace",
+            config: GlyphlowConfig {
+                hide_scrolling_menu: true,
+                ..GlyphlowConfig::default()
+            },
+            events: vec![
+                TestEvent::SetMode(Mode::Menu(MenuScope::Scroll)),
+                TestEvent::ClearSignals,
+                // The scrolling menu itself stays hidden ...
+                TestEvent::ExpectMenuHidden(true),
+                // ... but a key that reaches no row still shows the error ...
+                TestEvent::PressKey(Key::KeyX),
+                TestEvent::ExpectSignal(AppSignal::MenuKey('X')),
+                TestEvent::ReleaseKey(Key::KeyX),
+                TestEvent::ExpectMode(Mode::Menu(MenuScope::Scroll)),
+                TestEvent::ExpectMenuHidden(false),
+                TestEvent::ClearSignals,
+                // ... and backspace clears the prefix, hiding it again.
+                TestEvent::PressKey(Key::Backspace),
+                TestEvent::ExpectSignal(AppSignal::MenuBackspace),
+                TestEvent::ReleaseKey(Key::Backspace),
+                TestEvent::ExpectMode(Mode::Menu(MenuScope::Scroll)),
+                TestEvent::ExpectMenuHidden(true),
+            ],
+        },
     ];
 
     let rt = tokio::runtime::Builder::new_current_thread()
@@ -905,6 +933,8 @@ struct Run {
     /// The signals the engine has finished handling, in order.
     processed: Arc<Mutex<Vec<AppSignal>>>,
     done: Arc<AtomicBool>,
+    /// Mirror of the engine's menu visibility, for the simulator thread.
+    menu_hidden: Arc<AtomicBool>,
     sim: JoinHandle<()>,
     cache_file: PathBuf,
 }
@@ -920,6 +950,7 @@ impl Run {
         let (tx, rx) = mpsc::channel::<AppSignal>(100);
         let done = Arc::new(AtomicBool::new(false));
         let processed = Arc::new(Mutex::new(Vec::new()));
+        let menu_hidden = Arc::new(AtomicBool::new(true));
 
         // A path of its own, so scenarios running together cannot read or delete
         // each other's editor file.
@@ -940,6 +971,7 @@ impl Run {
 
         let sim_processed = processed.clone();
         let sim_done = done.clone();
+        let sim_menu_hidden = menu_hidden.clone();
         let events = scenario.events;
 
         let sim = std::thread::spawn(move || {
@@ -1030,6 +1062,19 @@ impl Run {
                             messages[slot]
                         );
                     }
+                    TestEvent::ExpectMenuHidden(expected) => {
+                        let start = std::time::Instant::now();
+                        while sim_menu_hidden.load(Ordering::Relaxed) != expected
+                            && start.elapsed() < wait_timeout
+                        {
+                            std::thread::sleep(Duration::from_millis(10));
+                        }
+                        assert_eq!(
+                            sim_menu_hidden.load(Ordering::Relaxed),
+                            expected,
+                            "step {step}: expected menu hidden = {expected}"
+                        );
+                    }
                     TestEvent::SetClipboard(text) => {
                         text_to_clipboard(&text);
                     }
@@ -1074,6 +1119,7 @@ impl Run {
             done,
             sim,
             cache_file,
+            menu_hidden,
         }
     }
 
@@ -1132,6 +1178,8 @@ async fn run_scenarios(scenarios: Vec<Scenario>) {
                 run.engine.handle_signal(signal.clone()).await;
                 run.processed.lock().unwrap().push(signal);
             }
+            run.menu_hidden
+                .store(run.engine.menu_hidden(), Ordering::Relaxed);
         }
 
         tokio::time::sleep(Duration::from_millis(10)).await;
