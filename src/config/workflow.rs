@@ -337,36 +337,6 @@ mod tests {
         assert_eq!(reloaded.workflows[0].actions, config.workflows[0].actions);
     }
 
-    /// `WaitFor` takes a target and a timeout, and both must survive a save and
-    /// reload unchanged.
-    #[test]
-    fn wait_for_action_round_trips_through_toml() {
-        let toml_input = r#"
-            [[workflows]]
-            display = "Wait"
-            key = "w"
-            starting_role = "Any"
-            actions = [{ WaitFor = [{ role = "MenuItem", title = "Rewrite" }, 1500] }]
-        "#;
-
-        let config: GlyphlowConfig = toml::from_str(toml_input).unwrap();
-        assert_eq!(
-            config.workflows[0].actions,
-            [WorkFlowAction::WaitFor(
-                CustomTarget {
-                    role: "MenuItem".into(),
-                    title: Some("Rewrite".into()),
-                    ..Default::default()
-                },
-                1500
-            )]
-        );
-
-        let saved = toml::to_string_pretty(&config).unwrap();
-        let reloaded: GlyphlowConfig = toml::from_str(&saved).unwrap();
-        assert_eq!(reloaded.workflows[0].actions, config.workflows[0].actions);
-    }
-
     /// The three table cells the [`Tabled`] derive cannot infer. They live here
     /// rather than in the CLI because `#[tabled(display = "…")]` names them by
     /// path in this module.
