@@ -11,20 +11,19 @@ use monio::Button;
 use std::time::{Duration, Instant};
 
 /// How long a `WaitFor` poll sleeps between traversals.
-const WAIT_FOR_POLL_INTERVAL_IN_MS: u64 = 300;
+const WAIT_FOR_POLL_INTERVAL: Duration = Duration::from_millis(300);
 
 /// How long a `WaitFor` waits before its first traversal.
-const WAIT_FOR_INITIAL_DELAY_IN_MS: u64 = 100;
+const WAIT_FOR_INITIAL_DELAY: Duration = Duration::from_millis(100);
 
 /// Sleep for `duration` while pumping the main run loop.
 ///
 /// HACK: `OpenApp`'s activation only completes while the main run loop spins.
 fn sleep_pumping_run_loop(duration: Duration) {
     let start = Instant::now();
-    while let Some(remaining) = duration.checked_sub(start.elapsed()) {
-        if remaining.is_zero() {
-            break;
-        }
+    while let Some(remaining) = duration.checked_sub(start.elapsed())
+        && !remaining.is_zero()
+    {
         unsafe {
             CFRunLoopRunInMode(kCFRunLoopDefaultMode, remaining.as_secs_f64(), false.into());
         }
@@ -185,7 +184,7 @@ impl AppEngine {
     /// `timeout_ms` passes. A hit leaves its hints drawn for the caller.
     fn wait_for_target(&mut self, target: &Target, timeout_ms: u64) -> bool {
         let deadline = Instant::now().checked_add(Duration::from_millis(timeout_ms));
-        sleep_pumping_run_loop(Duration::from_millis(WAIT_FOR_INITIAL_DELAY_IN_MS));
+        sleep_pumping_run_loop(WAIT_FOR_INITIAL_DELAY);
         loop {
             // `OpenApp` activates on its own schedule, and a menu or popover can
             // change the front window between polls, so refresh every round.
@@ -196,7 +195,7 @@ impl AppEngine {
             if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
                 return false;
             }
-            sleep_pumping_run_loop(Duration::from_millis(WAIT_FOR_POLL_INTERVAL_IN_MS));
+            sleep_pumping_run_loop(WAIT_FOR_POLL_INTERVAL);
         }
     }
 

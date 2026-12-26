@@ -33,7 +33,7 @@ pub enum RoleOfInterest {
     /// The focused window. Satisfied by a window selection, or by no selection
     /// at all — the dashboard is already on a window before anything is picked.
     Window,
-    /// Result of a `SearchFor` action.
+    /// Result of a `SearchFor` or `WaitFor` action.
     CustomTarget,
 }
 
