@@ -10,7 +10,10 @@ use monio::Button;
 use std::time::{Duration, Instant};
 
 /// How long a `WaitFor` poll sleeps between traversals.
-const WAIT_FOR_POLL_INTERVAL_IN_MS: u64 = 100;
+const WAIT_FOR_POLL_INTERVAL_IN_MS: u64 = 300;
+
+/// How long a `WaitFor` waits before its first traversal.
+const WAIT_FOR_INITIAL_DELAY_IN_MS: u64 = 100;
 
 /// What the queue does after one workflow action.
 enum Flow {
@@ -164,6 +167,7 @@ impl AppEngine {
     /// Poll `target` until a traversal finds something or `timeout_ms` passes.
     fn wait_for_target(&mut self, target: &Target, timeout_ms: u64) -> bool {
         let deadline = Instant::now().checked_add(Duration::from_millis(timeout_ms));
+        std::thread::sleep(Duration::from_millis(WAIT_FOR_INITIAL_DELAY_IN_MS));
         loop {
             let found = self
                 .ui_element_traverse_on_activation(target.clone())

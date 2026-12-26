@@ -169,12 +169,14 @@ pub(super) fn default_workflows() -> Vec<WorkFlow> {
                 WorkFlowAction::Focus,
                 WorkFlowAction::Select,
                 WorkFlowAction::ShowMenu,
-                WorkFlowAction::Sleep(150),
-                WorkFlowAction::SearchFor(CustomTarget {
-                    role: "MenuItem".into(),
-                    title: Some("Proofread".into()),
-                    ..Default::default()
-                }),
+                WorkFlowAction::WaitFor(
+                    CustomTarget {
+                        role: "MenuItem".into(),
+                        title: Some("Proofread".into()),
+                        ..Default::default()
+                    },
+                    1000,
+                ),
                 WorkFlowAction::Press,
             ],
         },
@@ -185,12 +187,14 @@ pub(super) fn default_workflows() -> Vec<WorkFlow> {
             valid_app_ids: None,
             actions: vec![
                 WorkFlowAction::ShowMenu,
-                WorkFlowAction::Sleep(150),
-                WorkFlowAction::SearchFor(CustomTarget {
-                    role: "MenuItem".into(),
-                    title: Some("Copy Image$".into()),
-                    ..Default::default()
-                }),
+                WorkFlowAction::WaitFor(
+                    CustomTarget {
+                        role: "MenuItem".into(),
+                        title: Some("Copy Image$".into()),
+                        ..Default::default()
+                    },
+                    1000,
+                ),
                 WorkFlowAction::Press,
             ],
         },
@@ -201,12 +205,14 @@ pub(super) fn default_workflows() -> Vec<WorkFlow> {
             valid_app_ids: None,
             actions: vec![
                 WorkFlowAction::ShowMenu,
-                WorkFlowAction::Sleep(150),
-                WorkFlowAction::SearchFor(CustomTarget {
-                    role: "MenuItem".into(),
-                    title: Some("Copy Image Address".into()),
-                    ..Default::default()
-                }),
+                WorkFlowAction::WaitFor(
+                    CustomTarget {
+                        role: "MenuItem".into(),
+                        title: Some("Copy Image Address".into()),
+                        ..Default::default()
+                    },
+                    1000,
+                ),
                 WorkFlowAction::Press,
             ],
         },
@@ -224,12 +230,14 @@ pub(super) fn default_workflows() -> Vec<WorkFlow> {
             valid_app_ids: None,
             actions: vec![
                 WorkFlowAction::ShowMenu,
-                WorkFlowAction::Sleep(150),
-                WorkFlowAction::SearchFor(CustomTarget {
-                    role: "MenuItem".into(),
-                    title: Some(".+".into()),
-                    ..Default::default()
-                }),
+                WorkFlowAction::WaitFor(
+                    CustomTarget {
+                        role: "MenuItem".into(),
+                        title: Some(".+".into()),
+                        ..Default::default()
+                    },
+                    1000,
+                ),
                 WorkFlowAction::Press,
             ],
         },
