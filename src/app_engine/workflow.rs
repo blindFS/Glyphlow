@@ -1,13 +1,34 @@
 use super::{AppEngine, drawing::wrong_key_menu_string};
 use crate::{
-    MenuStyle, Mode,
+    FilterMode, MenuStyle, Mode,
     ax_element::{CompiledTarget, GetAttribute, SetAttribute, Target},
     config::{CustomTarget, KeyBinding, RoleOfInterest, WorkFlow, WorkFlowAction},
     util::{open_app, open_url, pointer_position},
 };
+use core_foundation::runloop::{CFRunLoopRunInMode, kCFRunLoopDefaultMode};
 use log::Level;
 use monio::Button;
-use std::time::Duration;
+use std::time::{Duration, Instant};
+
+/// How long a `WaitFor` poll sleeps between traversals.
+const WAIT_FOR_POLL_INTERVAL: Duration = Duration::from_millis(300);
+
+/// How long a `WaitFor` waits before its first traversal.
+const WAIT_FOR_INITIAL_DELAY: Duration = Duration::from_millis(100);
+
+/// Sleep for `duration` while pumping the main run loop.
+///
+/// HACK: `OpenApp`'s activation only completes while the main run loop spins.
+fn sleep_pumping_run_loop(duration: Duration) {
+    let start = Instant::now();
+    while let Some(remaining) = duration.checked_sub(start.elapsed())
+        && !remaining.is_zero()
+    {
+        unsafe {
+            CFRunLoopRunInMode(kCFRunLoopDefaultMode, remaining.as_secs_f64(), false.into());
+        }
+    }
+}
 
 /// What the queue does after one workflow action.
 enum Flow {
@@ -127,6 +148,57 @@ impl AppEngine {
         true
     }
 
+    /// Compile `ct`, wait for it when `timeout_ms` is set, then activate it:
+    /// the sole hit is taken, several are offered as hints.
+    fn search_for(&mut self, ct: &CustomTarget, action: &str, timeout_ms: Option<u64>) -> Flow {
+        let compiled = match CompiledTarget::new(ct) {
+            Ok(compiled) => compiled,
+            Err(e) => {
+                self.notify_then_deactivate(
+                    &format!("Invalid regex in {action} target: {e}"),
+                    Level::Error,
+                );
+                return Flow::Stop;
+            }
+        };
+        let target = Target::Custom(Box::new(compiled));
+        if let Some(timeout_ms) = timeout_ms {
+            if !self.wait_for_target(&target, timeout_ms) {
+                self.notify_then_deactivate(
+                    &format!("{action} timed out after {timeout_ms} ms."),
+                    Level::Warn,
+                );
+                return Flow::Stop;
+            }
+        } else {
+            self.activate(target);
+        }
+        if self.take_sole_element() {
+            Flow::Next
+        } else {
+            self.wait_for_pick_or_stop()
+        }
+    }
+
+    /// Poll `target` with silent traversals until one finds something or
+    /// `timeout_ms` passes. A hit leaves its hints drawn for the caller.
+    fn wait_for_target(&mut self, target: &Target, timeout_ms: u64) -> bool {
+        let deadline = Instant::now().checked_add(Duration::from_millis(timeout_ms));
+        sleep_pumping_run_loop(WAIT_FOR_INITIAL_DELAY);
+        loop {
+            // `OpenApp` activates on its own schedule, and a menu or popover can
+            // change the front window between polls, so refresh every round.
+            if self.refresh_front_window_silent() && self.run_traversal(target.clone(), false) {
+                self.set_mode(Mode::Filtering(FilterMode::Generic));
+                return true;
+            }
+            if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
+                return false;
+            }
+            sleep_pumping_run_loop(WAIT_FOR_POLL_INTERVAL);
+        }
+    }
+
     /// Run one workflow action and say what the queue does next.
     fn execute_workflow_action(&mut self, act: &WorkFlowAction) -> Flow {
         // An earlier step may have moved the front window (`Press`, `KeyCombo`),
@@ -184,27 +256,12 @@ impl AppEngine {
                 return Flow::Stop;
             }
             WorkFlowAction::Sleep(ms) => {
-                std::thread::sleep(Duration::from_millis(*ms));
+                sleep_pumping_run_loop(Duration::from_millis(*ms));
                 return Flow::Next;
             }
-            WorkFlowAction::SearchFor(ct) => {
-                return match CompiledTarget::new(ct) {
-                    Ok(compiled) => {
-                        self.activate(Target::Custom(Box::new(compiled)));
-                        if self.take_sole_element() {
-                            Flow::Next
-                        } else {
-                            self.wait_for_pick_or_stop()
-                        }
-                    }
-                    Err(e) => {
-                        self.notify_then_deactivate(
-                            &format!("Invalid regex in SearchFor target: {e}"),
-                            Level::Error,
-                        );
-                        Flow::Stop
-                    }
-                };
+            WorkFlowAction::SearchFor(ct) => return self.search_for(ct, "SearchFor", None),
+            WorkFlowAction::WaitFor(ct, timeout_ms) => {
+                return self.search_for(ct, "WaitFor", Some(*timeout_ms));
             }
             WorkFlowAction::Activate(target) => {
                 self.activate(target.clone());

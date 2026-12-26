@@ -90,8 +90,7 @@ actions = [
   "Focus",
   "Select",
   "ShowMenu",
-  { Sleep = 150 },
-  { SearchFor = { role = "MenuItem", title = "Rewrite" } },
+  { WaitFor = [{ role = "MenuItem", title = "Rewrite" }, 1000] },
   "Press",
 ]
 ```

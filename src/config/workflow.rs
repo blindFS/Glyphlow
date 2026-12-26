@@ -33,7 +33,7 @@ pub enum RoleOfInterest {
     /// The focused window. Satisfied by a window selection, or by no selection
     /// at all — the dashboard is already on a window before anything is picked.
     Window,
-    /// Result of a `SearchFor` action.
+    /// Result of a `SearchFor` or `WaitFor` action.
     CustomTarget,
 }
 
@@ -76,6 +76,9 @@ pub enum WorkFlowAction {
     KeyUp(KeyBinding),
     /// Search for a [`CustomTarget`] and continue with whatever it finds.
     SearchFor(CustomTarget),
+    /// Poll for a [`CustomTarget`] up to this many milliseconds, then continue
+    /// like `SearchFor`.
+    WaitFor(CustomTarget, u64),
     Sleep(u64),
     Activate(Target),
     /// Open the app with this bundle id, or switch to it when it is already running.
@@ -162,12 +165,14 @@ pub(super) fn default_workflows() -> Vec<WorkFlow> {
                 WorkFlowAction::Focus,
                 WorkFlowAction::Select,
                 WorkFlowAction::ShowMenu,
-                WorkFlowAction::Sleep(150),
-                WorkFlowAction::SearchFor(CustomTarget {
-                    role: "MenuItem".into(),
-                    title: Some("Proofread".into()),
-                    ..Default::default()
-                }),
+                WorkFlowAction::WaitFor(
+                    CustomTarget {
+                        role: "MenuItem".into(),
+                        title: Some("Proofread".into()),
+                        ..Default::default()
+                    },
+                    1000,
+                ),
                 WorkFlowAction::Press,
             ],
         },
@@ -178,12 +183,14 @@ pub(super) fn default_workflows() -> Vec<WorkFlow> {
             valid_app_ids: None,
             actions: vec![
                 WorkFlowAction::ShowMenu,
-                WorkFlowAction::Sleep(150),
-                WorkFlowAction::SearchFor(CustomTarget {
-                    role: "MenuItem".into(),
-                    title: Some("Copy Image$".into()),
-                    ..Default::default()
-                }),
+                WorkFlowAction::WaitFor(
+                    CustomTarget {
+                        role: "MenuItem".into(),
+                        title: Some("Copy Image$".into()),
+                        ..Default::default()
+                    },
+                    1000,
+                ),
                 WorkFlowAction::Press,
             ],
         },
@@ -194,12 +201,14 @@ pub(super) fn default_workflows() -> Vec<WorkFlow> {
             valid_app_ids: None,
             actions: vec![
                 WorkFlowAction::ShowMenu,
-                WorkFlowAction::Sleep(150),
-                WorkFlowAction::SearchFor(CustomTarget {
-                    role: "MenuItem".into(),
-                    title: Some("Copy Image Address".into()),
-                    ..Default::default()
-                }),
+                WorkFlowAction::WaitFor(
+                    CustomTarget {
+                        role: "MenuItem".into(),
+                        title: Some("Copy Image Address".into()),
+                        ..Default::default()
+                    },
+                    1000,
+                ),
                 WorkFlowAction::Press,
             ],
         },
@@ -217,12 +226,14 @@ pub(super) fn default_workflows() -> Vec<WorkFlow> {
             valid_app_ids: None,
             actions: vec![
                 WorkFlowAction::ShowMenu,
-                WorkFlowAction::Sleep(150),
-                WorkFlowAction::SearchFor(CustomTarget {
-                    role: "MenuItem".into(),
-                    title: Some(".+".into()),
-                    ..Default::default()
-                }),
+                WorkFlowAction::WaitFor(
+                    CustomTarget {
+                        role: "MenuItem".into(),
+                        title: Some(".+".into()),
+                        ..Default::default()
+                    },
+                    1000,
+                ),
                 WorkFlowAction::Press,
             ],
         },

@@ -106,6 +106,15 @@ impl AppEngine {
     /// whose window is the *system-wide* element. Callers deriving a selection
     /// from it must check this.
     pub fn refresh_front_window(&mut self) -> bool {
+        self.refresh_front_window_inner(true)
+    }
+
+    /// Refresh the focused window without moving the selection frame on screen.
+    pub(super) fn refresh_front_window_silent(&mut self) -> bool {
+        self.refresh_front_window_inner(false)
+    }
+
+    fn refresh_front_window_inner(&mut self, draw_frame: bool) -> bool {
         let Some(app_win_info) = get_focused_window(
             self.overlay_frame,
             &self.last_app_window_info,
@@ -115,7 +124,9 @@ impl AppEngine {
         };
 
         self.drawer.select_screen_frame(&app_win_info.frame);
-        self.drawer.draw_frame(&app_win_info.frame);
+        if draw_frame {
+            self.drawer.draw_frame(&app_win_info.frame);
+        }
         // Only an app change can alter the overrides; this runs on every refresh.
         let app_changed = app_win_info.bundle_id != self.last_app_window_info.bundle_id;
         self.last_app_window_info = app_win_info;
@@ -230,6 +241,13 @@ impl AppEngine {
         self.set_mode(Mode::Filtering(FilterMode::Generic));
 
         log::debug!("Start traversing, target: {target:?}");
+        self.run_traversal(target, true);
+        log::debug!("Finish traversing");
+    }
+
+    /// Traverse for `target` and draw what it finds, returning whether anything
+    /// matched. A silent run skips the empty-result notification for pollers.
+    pub(super) fn run_traversal(&mut self, target: Target, notify_empty: bool) -> bool {
         self.clear_cache();
         self.drawer.clear_menus();
         let result_rx = self.ui_element_traverse_on_activation(target);
@@ -243,12 +261,12 @@ impl AppEngine {
                         self.handle_element_found(ele, &mut color_idx, need_flush);
                     }
                     ElementSignal::TraversalFinished(target) => {
-                        self.handle_traversal_finished(target);
+                        self.handle_traversal_finished(target, notify_empty);
                     }
                 }
             }
         });
-        log::debug!("Finish traversing");
+        !self.element_cache.cache.is_empty()
     }
 
     const TEXT_VIS_CHECK_DEPTH: u8 = 2;
@@ -377,7 +395,7 @@ impl AppEngine {
 
     /// Decide what a finished traversal leaves on screen: laid-out hints, a
     /// fallback element, or a notification.
-    fn handle_traversal_finished(&mut self, target: Target) {
+    fn handle_traversal_finished(&mut self, target: Target, notify_empty: bool) {
         let need_help_msg = target == Target::ChildElement && self.selected.is_none();
 
         if !self.hint_boxes.is_empty() {
@@ -415,7 +433,7 @@ impl AppEngine {
             let (x, y) = eoi.frame.center();
             self.move_mouse_with_trail(x, y);
             self.show_element_menu(RoleOfInterest::ScrollBar);
-        } else if target != Target::ChildElement {
+        } else if notify_empty && target != Target::ChildElement {
             self.clear_drawing();
             self.notify_then_deactivate("No relevant UI elements found.", Level::Warn);
         }
