@@ -95,11 +95,7 @@ impl WorkFlowAction {
     pub(crate) fn reads_front_window(&self) -> bool {
         matches!(
             self,
-            Self::Activate(_)
-                | Self::SearchFor(_)
-                | Self::WaitFor(..)
-                | Self::GridMove
-                | Self::GridDrag
+            Self::Activate(_) | Self::SearchFor(_) | Self::GridMove | Self::GridDrag
         )
     }
 }

@@ -1,7 +1,7 @@
 use super::{AppEngine, drawing::wrong_key_menu_string};
 use crate::{
-    MenuStyle, Mode,
-    ax_element::{CompiledTarget, ElementSignal, GetAttribute, SetAttribute, Target},
+    FilterMode, MenuStyle, Mode,
+    ax_element::{CompiledTarget, GetAttribute, SetAttribute, Target},
     config::{CustomTarget, KeyBinding, RoleOfInterest, WorkFlow, WorkFlowAction},
     util::{open_app, open_url, pointer_position},
 };
@@ -163,16 +163,17 @@ impl AppEngine {
             }
         };
         let target = Target::Custom(Box::new(compiled));
-        if let Some(timeout_ms) = timeout_ms
-            && !self.wait_for_target(&target, timeout_ms)
-        {
-            self.notify_then_deactivate(
-                &format!("{action} timed out after {timeout_ms} ms."),
-                Level::Warn,
-            );
-            return Flow::Stop;
+        if let Some(timeout_ms) = timeout_ms {
+            if !self.wait_for_target(&target, timeout_ms) {
+                self.notify_then_deactivate(
+                    &format!("{action} timed out after {timeout_ms} ms."),
+                    Level::Warn,
+                );
+                return Flow::Stop;
+            }
+        } else {
+            self.activate(target);
         }
-        self.activate(target);
         if self.take_sole_element() {
             Flow::Next
         } else {
@@ -180,22 +181,19 @@ impl AppEngine {
         }
     }
 
-    /// Poll `target` until a traversal finds something or `timeout_ms` passes.
+    /// Poll `target` with silent traversals until one finds something or
+    /// `timeout_ms` passes. A hit leaves its hints drawn for the caller.
     fn wait_for_target(&mut self, target: &Target, timeout_ms: u64) -> bool {
         let deadline = Instant::now().checked_add(Duration::from_millis(timeout_ms));
         sleep_pumping_run_loop(Duration::from_millis(WAIT_FOR_INITIAL_DELAY_IN_MS));
         loop {
             // `OpenApp` activates on its own schedule, and a menu or popover can
             // change the front window between polls, so refresh every round.
-            self.refresh_front_window();
-            let found = self
-                .ui_element_traverse_on_activation(target.clone())
-                .iter()
-                .any(|signal| matches!(signal, ElementSignal::ElementFound(_)));
-            if found {
+            if self.refresh_front_window_silent() && self.run_traversal(target.clone(), false) {
+                self.set_mode(Mode::Filtering(FilterMode::Generic));
                 return true;
             }
-            if deadline.is_none_or(|deadline| Instant::now() >= deadline) {
+            if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
                 return false;
             }
             sleep_pumping_run_loop(Duration::from_millis(WAIT_FOR_POLL_INTERVAL_IN_MS));
