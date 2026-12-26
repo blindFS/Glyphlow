@@ -5,6 +5,7 @@ use crate::{
     config::{CustomTarget, KeyBinding, RoleOfInterest, WorkFlow, WorkFlowAction},
     util::{open_app, open_url, pointer_position},
 };
+use core_foundation::runloop::{CFRunLoopRunInMode, kCFRunLoopDefaultMode};
 use log::Level;
 use monio::Button;
 use std::time::{Duration, Instant};
@@ -14,6 +15,21 @@ const WAIT_FOR_POLL_INTERVAL_IN_MS: u64 = 300;
 
 /// How long a `WaitFor` waits before its first traversal.
 const WAIT_FOR_INITIAL_DELAY_IN_MS: u64 = 100;
+
+/// Sleep for `duration` while pumping the main run loop.
+///
+/// HACK: `OpenApp`'s activation only completes while the main run loop spins.
+fn sleep_pumping_run_loop(duration: Duration) {
+    let start = Instant::now();
+    while let Some(remaining) = duration.checked_sub(start.elapsed()) {
+        if remaining.is_zero() {
+            break;
+        }
+        unsafe {
+            CFRunLoopRunInMode(kCFRunLoopDefaultMode, remaining.as_secs_f64(), false.into());
+        }
+    }
+}
 
 /// What the queue does after one workflow action.
 enum Flow {
@@ -167,8 +183,11 @@ impl AppEngine {
     /// Poll `target` until a traversal finds something or `timeout_ms` passes.
     fn wait_for_target(&mut self, target: &Target, timeout_ms: u64) -> bool {
         let deadline = Instant::now().checked_add(Duration::from_millis(timeout_ms));
-        std::thread::sleep(Duration::from_millis(WAIT_FOR_INITIAL_DELAY_IN_MS));
+        sleep_pumping_run_loop(Duration::from_millis(WAIT_FOR_INITIAL_DELAY_IN_MS));
         loop {
+            // `OpenApp` activates on its own schedule, and a menu or popover can
+            // change the front window between polls, so refresh every round.
+            self.refresh_front_window();
             let found = self
                 .ui_element_traverse_on_activation(target.clone())
                 .iter()
@@ -179,7 +198,7 @@ impl AppEngine {
             if deadline.is_none_or(|deadline| Instant::now() >= deadline) {
                 return false;
             }
-            std::thread::sleep(Duration::from_millis(WAIT_FOR_POLL_INTERVAL_IN_MS));
+            sleep_pumping_run_loop(Duration::from_millis(WAIT_FOR_POLL_INTERVAL_IN_MS));
         }
     }
 
@@ -240,7 +259,7 @@ impl AppEngine {
                 return Flow::Stop;
             }
             WorkFlowAction::Sleep(ms) => {
-                std::thread::sleep(Duration::from_millis(*ms));
+                sleep_pumping_run_loop(Duration::from_millis(*ms));
                 return Flow::Next;
             }
             WorkFlowAction::SearchFor(ct) => return self.search_for(ct, "SearchFor", None),
