@@ -7,6 +7,7 @@
 Status](https://github.com/blindFS/Glyphlow/actions/workflows/test.yml/badge.svg)](https://github.com/blindFS/Glyphlow/actions/workflows/test.yml)
 [![GitHub release (latest by date)](https://img.shields.io/github/v/release/blindFS/Glyphlow)](https://github.com/blindFS/Glyphlow/releases)
 [![GitHub license](https://img.shields.io/github/license/blindFS/Glyphlow)](https://github.com/blindFS/Glyphlow/blob/main/LICENSE)
+[![Website](https://img.shields.io/badge/website-2cb3ed)](https://www.farseer.fun/Glyphlow/)
 </div>
 
 ## Towards a Mouse Free UX for Most APPs on macOS
