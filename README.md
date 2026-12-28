@@ -69,7 +69,17 @@ SITE_BASE=/ SITE_URL=https://example.com npm run build
 ```
 
 In the repository's GitHub settings, set **Pages → Source** to
-**GitHub Actions**.
+**GitHub Actions**, and make sure the `website` branch is listed under the
+`github-pages` environment's deployment branches (**Settings → Environments →
+github-pages → Deployment branches and tags**); by default only the default
+branch is allowed and the deploy job fails.
+
+The workflow takes `SITE_URL` from an optional repository variable of the same
+name (**Settings → Secrets and variables → Actions → Variables**), falling back
+to `https://<owner>.github.io/<repo>`. It is set to
+`https://www.farseer.fun/Glyphlow` for this repository because the account's
+Pages custom domain applies to project sites, and `blindfs.github.io/Glyphlow`
+redirects there.
 
 ## License
 
