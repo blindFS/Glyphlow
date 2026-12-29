@@ -20,7 +20,8 @@ actions = [
 ]
 ```
 
-The variant names are case-sensitive and spelled exactly as on this page.
+The variant names are case-sensitive and spelled exactly as on this page. For
+how actions fit together in practice, see [Action combos](/workflows/combos).
 
 ## Quick reference
 

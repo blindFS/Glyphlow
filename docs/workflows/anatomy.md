@@ -34,9 +34,12 @@ actions = [
 
 ::: warning Order matters for TOML
 `[[workflows]]` starts a new array element, so all five fields must come before
-any nested table that belongs to an action. Action tables are written inline
-inside the `actions` array (for example `{ WaitFor = [ … ] }`), which keeps the
-structure unambiguous.
+anything that belongs to a nested table. Table-shaped actions are normally
+written inline inside the `actions` array (for example `{ WaitFor = [ … ] }`).
+If you prefer not to inline them, `[[workflows.actions]]` appends one action to
+the `actions` array of the workflow above it — but the next `[[workflows]]`
+header starts a new workflow, so every field of that workflow must come before
+its first `[[workflows.actions]]`.
 :::
 
 ### `display`
@@ -118,6 +121,24 @@ actions = [
 
 The complete list, with the exact TOML shape of each, is in the
 [Action reference](/workflows/actions).
+
+For actions that take a table argument, TOML's array-of-tables form is
+equivalent to the inline array and keeps long workflows readable:
+
+```toml
+[[workflows]]
+display = "99 Hint Press"
+key = "9"
+starting_role = "Window"
+
+[[workflows.actions]]
+Repeat = [99, [{ Activate = "Clickable" }, { Sleep = 1000 }]]
+```
+
+The two forms cannot be mixed inside one workflow: either write the whole
+`actions` array inline, or use `[[workflows.actions]]` for every step. The
+array-of-tables form only works for table-shaped actions, so unit actions such
+as `"Focus"` need the inline form.
 
 ## A fully commented example
 

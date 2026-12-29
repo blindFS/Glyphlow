@@ -249,6 +249,19 @@ command = "open"
 args = ["-a", "Zed", "{glyphlow_temp_file}"]
 ```
 
+**Zed with `--wait`** — the `zed` CLI blocks until the window closes, so the
+overlay stays up for the whole editing session. With `open -a`, the spawned
+process exits immediately and the overlay deactivates right away (writes still
+land in the field as you save):
+
+```toml
+[editor]
+display = "Zed"
+key = "V"
+command = "/opt/homebrew/bin/zed"
+args = ["--wait", "{glyphlow_temp_file}"]
+```
+
 **Visual Studio Code**
 
 ```toml

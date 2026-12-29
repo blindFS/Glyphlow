@@ -467,6 +467,36 @@ async function copy(text: string, flag: typeof copiedInstall) {
         </div>
       </section>
 
+      <section id="lean" class="gl-lean">
+        <div class="gl-container">
+          <div class="gl-lean-head">
+            <div class="gl-kicker">Small on purpose</div>
+            <p>
+              One native binary with no plugin runtime — and nothing reads your screen until
+              you ask.
+            </p>
+          </div>
+          <div class="gl-lean-grid">
+            <div>
+              <strong>Lightweight</strong>
+              <span>One binary, three files on disk, no runtime or helper daemons</span>
+            </div>
+            <div>
+              <strong>Responsive</strong>
+              <span>Native overlay, on-demand tree reads, live config reload</span>
+            </div>
+            <div>
+              <strong>Memory-lean</strong>
+              <span>No embedded browser, no per-app agents, released after each use</span>
+            </div>
+            <div>
+              <strong>Plugin-free</strong>
+              <span>Text actions are shell commands, workflows are plain TOML</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <section id="workflows" class="gl-section gl-section-alt">
         <div class="gl-container">
           <div class="gl-workflow-grid">
@@ -1398,6 +1428,58 @@ async function copy(text: string, flag: typeof copiedInstall) {
   font-family: var(--gl-mono);
   font-size: 11px;
   letter-spacing: 0.02em;
+}
+
+.gl-lean {
+  padding: 46px 0 50px;
+  border-top: 1px solid rgba(118, 159, 240, 0.1);
+  background: rgba(8, 15, 31, 0.42);
+  scroll-margin-top: 72px;
+}
+
+.gl-lean-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 22px;
+  margin-bottom: 26px;
+}
+
+.gl-lean-head p {
+  margin: 0;
+  color: var(--gl-text-2);
+  font-size: 15px;
+}
+
+.gl-lean-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.gl-lean-grid > div {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 4px 24px;
+  border-left: 1px solid rgba(118, 159, 240, 0.1);
+}
+
+.gl-lean-grid > div:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+
+.gl-lean-grid strong {
+  color: var(--gl-text);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.gl-lean-grid span {
+  color: var(--gl-text-3);
+  font-size: 13px;
+  line-height: 1.5;
 }
 
 /* ---------- sections ---------- */
@@ -2402,6 +2484,16 @@ async function copy(text: string, flag: typeof copiedInstall) {
     padding-left: 0;
   }
 
+  .gl-lean-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 22px;
+  }
+
+  .gl-lean-grid > div {
+    padding: 0;
+    border-left: 0;
+  }
+
   .gl-card-7,
   .gl-card-5 {
     grid-column: span 12;
@@ -2433,6 +2525,15 @@ async function copy(text: string, flag: typeof copiedInstall) {
 
   .gl-brand-name {
     font-size: 17px;
+  }
+
+  .gl-lean {
+    padding: 36px 0 40px;
+  }
+
+  .gl-lean-grid {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 18px;
   }
 
   .gl-nav-actions .gl-btn-sm {

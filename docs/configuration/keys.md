@@ -159,6 +159,57 @@ collide with `J`, `K`, `I`, `D`, `GG`, or `Shift+G`.
 - Avoid `/` in keys when you rely on typing it in hint filtering, but it is
   accepted in menus.
 
+### Prefix chords as a key map
+
+Multi-character keys make a natural two-level layout: the first character names
+a group, and typing it filters the menu to that group's rows.
+
+```toml
+[[workflows]]
+display = "ProofRead"
+key = "AO"        # A → Apple Intelligence group, O → ProofRead
+starting_role = "TextField"
+actions = [
+  "Focus", "Select", "ShowMenu",
+  { WaitFor = [{ role = "MenuItem", title = "Proofread" }, 1000] },
+  "Press",
+]
+
+[[workflows]]
+display = "Rewrite"
+key = "AR"
+starting_role = "TextField"
+actions = [
+  "Focus", "Select", "ShowMenu",
+  { WaitFor = [{ role = "MenuItem", title = "Rewrite" }, 1000] },
+  "Press",
+]
+
+[[workflows]]
+display = "Grid Click"
+key = "GC"        # G → grid group, C → click
+starting_role = "Window"
+actions = ["GridMove", "Click"]
+```
+
+Two conditions make a group work:
+
+1. **No exact row on the prefix.** If anything in that menu — a built-in, a
+   text action, the editor, or a workflow — is keyed `A`, typing `A` runs it at
+   once and `AO` / `AR` can never be typed. Pick a prefix letter that is unused
+   in the menu. (In the Text menu, `C`, `D`, and `S` are built in; in the
+   Dashboard, `T P S I M E O`.)
+2. **The grouped rows must be valid when you type the prefix.** Only workflows
+   that pass the role and app checks are offered, so `AO` and `AR` appear in the
+   Text menu only when a text field is selected, and `GC` / `GD` appear in the
+   Dashboard only for a window selection or no selection.
+
+Because of the second rule, a single letter can be reused across roles: `C` for
+Copy on an `Image` selection and `C` for Read Clipboard on a `Window` selection
+never appear in the same menu. See
+[Key layout with prefix chords](/workflows/combos#key-layout-with-prefix-chords)
+for a worked example.
+
 ## Key bindings in workflows
 
 ```toml

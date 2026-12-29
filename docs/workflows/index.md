@@ -90,6 +90,7 @@ Continue with [Anatomy of a workflow](/workflows/anatomy), or jump to:
 
 - [Starting roles](/workflows/starting-roles) — every `RoleOfInterest` value
 - [Action reference](/workflows/actions) — all 26 actions with TOML syntax
+- [Action combos](/workflows/combos) — proven combinations of actions and key layouts
 - [Finding targets](/workflows/custom-targets) — `SearchFor` and `WaitFor`
 - [Execution & flow](/workflows/execution) — queues, pauses, errors, keys
 - [Cookbook](/workflows/examples) — ready-to-paste workflows

@@ -93,6 +93,7 @@ export default defineConfig({
             { text: 'Anatomy of a workflow', link: '/workflows/anatomy' },
             { text: 'Starting roles', link: '/workflows/starting-roles' },
             { text: 'Action reference', link: '/workflows/actions' },
+            { text: 'Action combos', link: '/workflows/combos' },
             { text: 'Finding targets', link: '/workflows/custom-targets' },
             { text: 'Execution & flow', link: '/workflows/execution' },
             { text: 'Cookbook', link: '/workflows/examples' },

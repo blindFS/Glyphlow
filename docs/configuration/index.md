@@ -53,7 +53,9 @@ what is currently on disk, even before the server has been restarted.
 - Lists of tables use double brackets: `[[workflows]]`, `[[text_actions]]`.
 - Quote keys that contain dots: `[apps."com.apple.Safari"]`.
 - Unknown keys are ignored rather than rejected, so a typo silently keeps the
-  default. Check the exact spelling against these pages.
+  default. For example, `electron_intial_wait_ms = 1000` parses without any
+  error and leaves the real `electron_initial_wait_ms` at `100`. Check the
+  exact spelling against these pages.
 - Every top-level option has a default; a partial file is valid. Omitting
   `[[workflows]]` entirely keeps the built-in workflows, but defining **any**
   `[[workflows]]` replaces the whole default list. See
