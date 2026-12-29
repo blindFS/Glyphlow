@@ -4,7 +4,7 @@ mod theme;
 mod workflow;
 
 pub use grid::GridConfig;
-pub use keys::{AlphabeticKey, GridKeys, HintKeys, KeyBinding};
+pub use keys::{AlphabeticKey, GridKeys, HintKeys, KeyBinding, KeyBindings, MenuLabels};
 pub use theme::{GlyphlowTheme, cgcolor_to_rgba};
 pub use workflow::{CommandAction, CustomTarget, RoleOfInterest, WorkFlow, WorkFlowAction};
 
@@ -48,6 +48,8 @@ pub struct AppOverride {
 #[serde(default)]
 pub struct GlyphlowConfig {
     pub global_trigger_key: KeyBinding,
+    pub keybindings: KeyBindings,
+    pub menu_labels: MenuLabels,
     pub editor: Option<CommandAction>,
     pub theme: GlyphlowTheme,
     pub text_actions: Vec<CommandAction>,
@@ -145,6 +147,8 @@ impl Default for GlyphlowConfig {
             global_trigger_key: KeyBinding {
                 keys: vec![monio::Key::AltLeft, monio::Key::KeyG],
             },
+            keybindings: KeyBindings::default(),
+            menu_labels: MenuLabels::default(),
             editor: None,
             theme: GlyphlowTheme::default(),
             text_actions: vec![],

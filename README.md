@@ -233,6 +233,8 @@ keeps its default instead of failing to load.
 | Name | Description | Default Value |
 | :--- | :--- | :--- |
 | `global_trigger_key` | Global hotkey to trigger the app | `ALT + G` |
+| `keybindings` | Keys of the built-in menu rows, see [Keybinding Options](#keybinding-options) | `[Default Keybindings]` |
+| `menu_labels` | Display text of the built-in menu rows, see [Menu Label Options](#menu-label-options) | `[Default Menu Labels]` |
 | `editor` | External editor command for editing text fields | `None` |
 | `text_actions` | Custom text actions (e.g., search, translate) | `[]` |
 | `workflows` | Sequences of primitive actions for specific UI roles | `[Default Workflows]` |
@@ -270,6 +272,64 @@ keeps its default instead of failing to load.
 | `theme.frame_colors` | Colors used for large UI element frames | [ $\color{#e0af68}{\blacksquare}$, $\color{#9ece6a}{\blacksquare}$, $\color{#bb9af7}{\blacksquare}$, $\color{#f7768e}{\blacksquare}$ ] |
 | `theme.shadow_color` | Color of the shadow behind hints, grid labels and menus | $\color{#414868}{\blacksquare}$ |
 | `theme.enable_animation` | Animations for mouse events | `true` |
+
+### Keybinding Options
+
+Keys are plain strings matched as typed prefixes, like workflow keys: letters must be uppercase, and multi-character chords such as `GG` work. `image_ocr` is shared by the Dashboard and Image menus. Changing a key applies live, and a key that collides with an earlier row is shadowed.
+
+| Name | Description | Default Value |
+| :--- | :--- | :--- |
+| `keybindings.text` | Dashboard: Text | `T` |
+| `keybindings.press` | Dashboard: Press | `P` |
+| `keybindings.scroll_bar` | Dashboard: ScrollBar | `S` |
+| `keybindings.input` | Dashboard: Input | `I` |
+| `keybindings.image` | Dashboard: Image | `M` |
+| `keybindings.element_explorer` | Dashboard: Element Explorer | `E` |
+| `keybindings.image_ocr` | Dashboard and Image: Image OCR | `O` |
+| `keybindings.copy` | Text: Copy | `C` |
+| `keybindings.dictionary` | Text: Dictionary | `D` |
+| `keybindings.split` | Text: Split | `S` |
+| `keybindings.scroll_down` | Scroll: Down/Right | `J` |
+| `keybindings.scroll_up` | Scroll: Up/Left | `K` |
+| `keybindings.scroll_increase` | Scroll: Distance Increase | `I` |
+| `keybindings.scroll_decrease` | Scroll: Distance Decrease | `D` |
+| `keybindings.scroll_top` | Scroll: Top | `GG` |
+| `keybindings.scroll_bottom` | Scroll: Bottom | `󰘶G` |
+
+### Menu Label Options
+
+Display text of the built-in menu rows. Any string is accepted, including Nerd Font glyphs; the field names match `keybindings`, and `image_ocr` is shared by the Dashboard and Image menus. Changes apply live.
+
+| Name | Description | Default Value |
+| :--- | :--- | :--- |
+| `menu_labels.text` | Dashboard: Text | `󰦨 Text` |
+| `menu_labels.press` | Dashboard: Press | `󰳽 Press` |
+| `menu_labels.scroll_bar` | Dashboard: ScrollBar | `󱕒 ScrollBar` |
+| `menu_labels.input` | Dashboard: Input | `󰊄 Input` |
+| `menu_labels.image` | Dashboard: Image | `󰋩 Image` |
+| `menu_labels.element_explorer` | Dashboard: Element Explorer | `󰙅 Element Explorer` |
+| `menu_labels.image_ocr` | Dashboard and Image: Image OCR | `󱄺 Image OCR` |
+| `menu_labels.copy` | Text: Copy | `⮺ Copy` |
+| `menu_labels.dictionary` | Text: Dictionary | `◫ Dictionary` |
+| `menu_labels.split` | Text: Split | `󰃻 Split` |
+| `menu_labels.scroll_down` | Scroll: Down/Right | `> Down/Right` |
+| `menu_labels.scroll_up` | Scroll: Up/Left | `< Up/Left` |
+| `menu_labels.scroll_increase` | Scroll: Distance Increase | `+ Distance Increase` |
+| `menu_labels.scroll_decrease` | Scroll: Distance Decrease | `- Distance Decrease` |
+| `menu_labels.scroll_top` | Scroll: Top | `󰢦 Top` |
+| `menu_labels.scroll_bottom` | Scroll: Bottom | `󰢢 Bottom` |
+
+### Grid Options
+
+| Name | Description | Default Value |
+| :--- | :--- | :--- |
+| `grid.rows` | Number of rows per grid level | `3` |
+| `grid.cols` | Number of columns per grid level | `3` |
+| `grid.keys` | Keys labelling the cells, in reading order | `UIOJKLNM/` |
+| `grid.font` | Font used for the grid badges | `Andale Mono:12` |
+| `grid.grid_color` | Color of the grid lines | `#c0caf560` |
+| `grid.badge_bg_color` | Background color of the cell badges | `#769ff0d0` |
+| `grid.badge_fg_color` | Foreground (text) color of the cell badges | `#111726ff` |
 
 </details>
 

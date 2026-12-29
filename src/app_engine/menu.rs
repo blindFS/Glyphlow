@@ -1,6 +1,8 @@
 use super::AppEngine;
 use crate::{
-    AppSignal, Mode, ScrollAction, TextAction, ax_element::Target, config::RoleOfInterest,
+    AppSignal, Mode, ScrollAction, TextAction,
+    ax_element::Target,
+    config::{KeyBindings, MenuLabels, RoleOfInterest},
     signal::MenuScope,
 };
 
@@ -36,110 +38,95 @@ impl MenuScope {
         }
     }
 
-    fn builtin_rows(self) -> &'static [MenuRow<'static>] {
+    fn builtin_rows<'a>(self, keys: &'a KeyBindings, labels: &'a MenuLabels) -> Vec<MenuRow<'a>> {
+        let row = |key: &'a str, display: &'a str, action: AppSignal| MenuRow {
+            key,
+            display,
+            action,
+        };
         match self {
-            Self::Dashboard => DASHBOARD_ROWS,
-            Self::Text => TEXT_ROWS,
-            Self::Image => IMAGE_ROWS,
-            Self::Scroll => SCROLL_ROWS,
+            Self::Dashboard => vec![
+                row(&keys.text, &labels.text, AppSignal::Activate(Target::Text)),
+                row(
+                    &keys.press,
+                    &labels.press,
+                    AppSignal::Activate(Target::Clickable),
+                ),
+                row(
+                    &keys.scroll_bar,
+                    &labels.scroll_bar,
+                    AppSignal::Activate(Target::Scrollable),
+                ),
+                row(
+                    &keys.input,
+                    &labels.input,
+                    AppSignal::Activate(Target::Editable),
+                ),
+                row(
+                    &keys.image,
+                    &labels.image,
+                    AppSignal::Activate(Target::Image),
+                ),
+                row(
+                    &keys.element_explorer,
+                    &labels.element_explorer,
+                    AppSignal::Activate(Target::ChildElement),
+                ),
+                row(&keys.image_ocr, &labels.image_ocr, AppSignal::FrameOCR),
+            ],
+            Self::Text => vec![
+                row(
+                    &keys.copy,
+                    &labels.copy,
+                    AppSignal::TextAction(TextAction::Copy),
+                ),
+                row(
+                    &keys.dictionary,
+                    &labels.dictionary,
+                    AppSignal::TextAction(TextAction::Dictionary),
+                ),
+                row(
+                    &keys.split,
+                    &labels.split,
+                    AppSignal::TextAction(TextAction::Split),
+                ),
+            ],
+            Self::Image => vec![row(&keys.image_ocr, &labels.image_ocr, AppSignal::FrameOCR)],
+            Self::Scroll => vec![
+                row(
+                    &keys.scroll_down,
+                    &labels.scroll_down,
+                    AppSignal::ScrollAction(ScrollAction::DownRight),
+                ),
+                row(
+                    &keys.scroll_up,
+                    &labels.scroll_up,
+                    AppSignal::ScrollAction(ScrollAction::UpLeft),
+                ),
+                row(
+                    &keys.scroll_increase,
+                    &labels.scroll_increase,
+                    AppSignal::ScrollAction(ScrollAction::IncreaseDistance),
+                ),
+                row(
+                    &keys.scroll_decrease,
+                    &labels.scroll_decrease,
+                    AppSignal::ScrollAction(ScrollAction::DecreaseDistance),
+                ),
+                row(
+                    &keys.scroll_top,
+                    &labels.scroll_top,
+                    AppSignal::ScrollAction(ScrollAction::Top),
+                ),
+                row(
+                    &keys.scroll_bottom,
+                    &labels.scroll_bottom,
+                    AppSignal::ScrollAction(ScrollAction::Bottom),
+                ),
+            ],
         }
     }
 }
-
-const DASHBOARD_ROWS: &[MenuRow<'static>] = &[
-    MenuRow {
-        key: "T",
-        display: "󰦨 Text",
-        action: AppSignal::Activate(Target::Text),
-    },
-    MenuRow {
-        key: "P",
-        display: "󰳽 Press",
-        action: AppSignal::Activate(Target::Clickable),
-    },
-    MenuRow {
-        key: "S",
-        display: "󱕒 ScrollBar",
-        action: AppSignal::Activate(Target::Scrollable),
-    },
-    MenuRow {
-        key: "I",
-        display: "󰊄 Input",
-        action: AppSignal::Activate(Target::Editable),
-    },
-    MenuRow {
-        key: "M",
-        display: "󰋩 Image",
-        action: AppSignal::Activate(Target::Image),
-    },
-    MenuRow {
-        key: "E",
-        display: "󰙅 Element Explorer",
-        action: AppSignal::Activate(Target::ChildElement),
-    },
-    MenuRow {
-        key: "O",
-        display: "󱄺 Image OCR",
-        action: AppSignal::FrameOCR,
-    },
-];
-
-const TEXT_ROWS: &[MenuRow<'static>] = &[
-    MenuRow {
-        key: "C",
-        display: "⮺ Copy",
-        action: AppSignal::TextAction(TextAction::Copy),
-    },
-    MenuRow {
-        key: "D",
-        display: "◫ Dictionary",
-        action: AppSignal::TextAction(TextAction::Dictionary),
-    },
-    MenuRow {
-        key: "S",
-        display: "󰃻 Split",
-        action: AppSignal::TextAction(TextAction::Split),
-    },
-];
-
-const IMAGE_ROWS: &[MenuRow<'static>] = &[MenuRow {
-    key: "O",
-    display: "󱄺 Image OCR",
-    action: AppSignal::FrameOCR,
-}];
-
-const SCROLL_ROWS: &[MenuRow<'static>] = &[
-    MenuRow {
-        key: "J",
-        display: "> Down/Right",
-        action: AppSignal::ScrollAction(ScrollAction::DownRight),
-    },
-    MenuRow {
-        key: "K",
-        display: "< Up/Left",
-        action: AppSignal::ScrollAction(ScrollAction::UpLeft),
-    },
-    MenuRow {
-        key: "I",
-        display: "+ Distance Increase",
-        action: AppSignal::ScrollAction(ScrollAction::IncreaseDistance),
-    },
-    MenuRow {
-        key: "D",
-        display: "- Distance Decrease",
-        action: AppSignal::ScrollAction(ScrollAction::DecreaseDistance),
-    },
-    MenuRow {
-        key: "GG",
-        display: "󰢦 Top",
-        action: AppSignal::ScrollAction(ScrollAction::Top),
-    },
-    MenuRow {
-        key: "󰘶G",
-        display: "󰢢 Bottom",
-        action: AppSignal::ScrollAction(ScrollAction::Bottom),
-    },
-];
 
 impl AppEngine {
     /// The menu a selection of `role` calls for.
@@ -212,11 +199,9 @@ impl AppEngine {
                 action,
             });
 
-        let builtins = scope.builtin_rows().iter().map(|row| MenuRow {
-            key: row.key,
-            display: row.display,
-            action: row.action.clone(),
-        });
+        let builtins = scope
+            .builtin_rows(&self.config.keybindings, &self.config.menu_labels)
+            .into_iter();
 
         builtins
             .chain(text_actions)
@@ -287,5 +272,28 @@ impl AppEngine {
 
     pub(super) fn show_element_menu(&self, role: RoleOfInterest) {
         self.show_menu(self.menu_scope_for(role), "");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn builtin_rows_take_keys_and_labels_from_config() {
+        let keys = KeyBindings {
+            text: "X".into(),
+            ..Default::default()
+        };
+        let labels = MenuLabels {
+            text: "Read".into(),
+            ..Default::default()
+        };
+        let rows = MenuScope::Dashboard.builtin_rows(&keys, &labels);
+
+        let text = rows.iter().find(|row| row.key == "X").expect("custom key");
+        assert_eq!(text.display, "Read");
+        assert_eq!(text.action, AppSignal::Activate(Target::Text));
+        assert_eq!(rows.len(), 7);
     }
 }

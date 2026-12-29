@@ -3,7 +3,7 @@ use glyphlow::{
     ScrollAction, TextAction,
     action::text_to_clipboard,
     ax_element::Target,
-    config::{CustomTarget, GlyphlowConfig, RoleOfInterest, WorkFlow, WorkFlowAction},
+    config::{CustomTarget, GlyphlowConfig, KeyBindings, RoleOfInterest, WorkFlow, WorkFlowAction},
 };
 use monio::Key;
 use objc2::MainThreadMarker;
@@ -935,6 +935,38 @@ fn main() {
                 TestEvent::SendSignal(AppSignal::RunWorkFlowByName("Wait Missing".into())),
                 TestEvent::ExpectMessage("WaitFor timed out after 0 ms.".into()),
                 TestEvent::ExpectMode(Mode::WaitAndDeactivate),
+            ],
+        },
+        Scenario {
+            name: "Scenario 34: Built-in menu keys follow the configured keybindings",
+            config: GlyphlowConfig {
+                keybindings: KeyBindings {
+                    scroll_down: "Y".into(),
+                    scroll_top: "TT".into(),
+                    scroll_bottom: "B".into(),
+                    ..KeyBindings::default()
+                },
+                ..GlyphlowConfig::default()
+            },
+            events: vec![
+                TestEvent::SetMode(Mode::Menu(MenuScope::Scroll)),
+                TestEvent::ClearSignals,
+                TestEvent::PressKey(Key::KeyY),
+                TestEvent::ExpectSignal(AppSignal::MenuKey('Y')),
+                TestEvent::ExpectSignal(AppSignal::ScrollAction(ScrollAction::DownRight)),
+                TestEvent::ReleaseKey(Key::KeyY),
+                TestEvent::ClearSignals,
+                // A two-key chord still needs both keys.
+                TestEvent::PressKey(Key::KeyT),
+                TestEvent::ReleaseKey(Key::KeyT),
+                TestEvent::PressKey(Key::KeyT),
+                TestEvent::ExpectSignal(AppSignal::ScrollAction(ScrollAction::Top)),
+                TestEvent::ReleaseKey(Key::KeyT),
+                TestEvent::ClearSignals,
+                // The bottom row no longer needs the shift glyph.
+                TestEvent::PressKey(Key::KeyB),
+                TestEvent::ExpectSignal(AppSignal::ScrollAction(ScrollAction::Bottom)),
+                TestEvent::ReleaseKey(Key::KeyB),
             ],
         },
     ];
