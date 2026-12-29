@@ -3,7 +3,7 @@ use glyphlow::{
     ScrollAction, TextAction,
     action::text_to_clipboard,
     ax_element::Target,
-    config::{CustomTarget, GlyphlowConfig, KeyBindings, RoleOfInterest, WorkFlow, WorkFlowAction},
+    config::{CustomTarget, GlyphlowConfig, RoleOfInterest, WorkFlow, WorkFlowAction},
 };
 use monio::Key;
 use objc2::MainThreadMarker;
@@ -938,15 +938,13 @@ fn main() {
             ],
         },
         Scenario {
-            name: "Scenario 34: Built-in menu keys follow the configured keybindings",
-            config: GlyphlowConfig {
-                keybindings: KeyBindings {
-                    scroll_down: "Y".into(),
-                    scroll_top: "TT".into(),
-                    scroll_bottom: "B".into(),
-                    ..KeyBindings::default()
-                },
-                ..GlyphlowConfig::default()
+            name: "Scenario 34: Built-in menu keys follow the configured menu entries",
+            config: {
+                let mut config = GlyphlowConfig::default();
+                config.menu.scroll_down.key = "Y".into();
+                config.menu.scroll_top.key = "TT".into();
+                config.menu.scroll_bottom.key = "B".into();
+                config
             },
             events: vec![
                 TestEvent::SetMode(Mode::Menu(MenuScope::Scroll)),

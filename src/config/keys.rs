@@ -388,97 +388,68 @@ mod key_combo_format {
     }
 }
 
-/// Keys of the built-in menu rows, one per action.
-///
-/// They follow the same rules as workflow keys: plain strings matched as a
-/// typed prefix, so letters have to be uppercase. The dashboard and image
-/// menus share [`image_ocr`](Self::image_ocr).
+/// Key and display text of one built-in menu row.
 #[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
-#[serde(default)]
-pub struct KeyBindings {
-    pub text: String,
-    pub press: String,
-    pub scroll_bar: String,
-    pub input: String,
-    pub image: String,
-    pub element_explorer: String,
-    pub image_ocr: String,
-    pub copy: String,
-    pub dictionary: String,
-    pub split: String,
-    pub scroll_down: String,
-    pub scroll_up: String,
-    pub scroll_increase: String,
-    pub scroll_decrease: String,
-    pub scroll_top: String,
-    pub scroll_bottom: String,
+pub struct MenuEntry {
+    pub key: String,
+    pub label: String,
 }
 
-impl Default for KeyBindings {
-    fn default() -> Self {
+impl MenuEntry {
+    fn new(key: &str, label: &str) -> Self {
         Self {
-            text: "T".into(),
-            press: "P".into(),
-            scroll_bar: "S".into(),
-            input: "I".into(),
-            image: "M".into(),
-            element_explorer: "E".into(),
-            image_ocr: "O".into(),
-            copy: "C".into(),
-            dictionary: "D".into(),
-            split: "S".into(),
-            scroll_down: "J".into(),
-            scroll_up: "K".into(),
-            scroll_increase: "I".into(),
-            scroll_decrease: "D".into(),
-            scroll_top: "GG".into(),
-            scroll_bottom: "󰘶G".into(),
+            key: key.into(),
+            label: label.into(),
         }
     }
 }
 
-/// Display text of the built-in menu rows, one per action, keyed like
-/// [`KeyBindings`]. Any string is accepted; Nerd Font glyphs are fine.
+/// The built-in menu rows, one entry per action.
+///
+/// Keys follow the same rules as workflow keys: plain strings matched as a
+/// typed prefix, so letters have to be uppercase. Labels accept any string,
+/// including Nerd Font glyphs. The dashboard and image menus share
+/// [`image_ocr`](Self::image_ocr).
 #[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
 #[serde(default)]
-pub struct MenuLabels {
-    pub text: String,
-    pub press: String,
-    pub scroll_bar: String,
-    pub input: String,
-    pub image: String,
-    pub element_explorer: String,
-    pub image_ocr: String,
-    pub copy: String,
-    pub dictionary: String,
-    pub split: String,
-    pub scroll_down: String,
-    pub scroll_up: String,
-    pub scroll_increase: String,
-    pub scroll_decrease: String,
-    pub scroll_top: String,
-    pub scroll_bottom: String,
+pub struct MenuEntries {
+    pub text: MenuEntry,
+    pub press: MenuEntry,
+    pub scroll_bar: MenuEntry,
+    pub input: MenuEntry,
+    pub image: MenuEntry,
+    pub element_explorer: MenuEntry,
+    pub image_ocr: MenuEntry,
+    pub copy: MenuEntry,
+    pub dictionary: MenuEntry,
+    pub split: MenuEntry,
+    pub scroll_down: MenuEntry,
+    pub scroll_up: MenuEntry,
+    pub scroll_increase: MenuEntry,
+    pub scroll_decrease: MenuEntry,
+    pub scroll_top: MenuEntry,
+    pub scroll_bottom: MenuEntry,
 }
 
-impl Default for MenuLabels {
+impl Default for MenuEntries {
     fn default() -> Self {
         Self {
-            text: "󰦨 Text".into(),
-            press: "󰳽 Press".into(),
-            scroll_bar: "󱕒 ScrollBar".into(),
-            input: "󰊄 Input".into(),
-            image: "󰋩 Image".into(),
-            element_explorer: "󰙅 Element Explorer".into(),
-            image_ocr: "󱄺 Image OCR".into(),
-            copy: "⮺ Copy".into(),
-            dictionary: "◫ Dictionary".into(),
-            split: "󰃻 Split".into(),
-            scroll_down: "> Down/Right".into(),
-            scroll_up: "< Up/Left".into(),
-            scroll_increase: "+ Distance Increase".into(),
-            scroll_decrease: "- Distance Decrease".into(),
-            scroll_top: "󰢦 Top".into(),
-            scroll_bottom: "󰢢 Bottom".into(),
+            text: MenuEntry::new("T", "󰦨 Text"),
+            press: MenuEntry::new("P", "󰳽 Press"),
+            scroll_bar: MenuEntry::new("S", "󱕒 ScrollBar"),
+            input: MenuEntry::new("I", "󰊄 Input"),
+            image: MenuEntry::new("M", "󰋩 Image"),
+            element_explorer: MenuEntry::new("E", "󰙅 Element Explorer"),
+            image_ocr: MenuEntry::new("O", "󱄺 Image OCR"),
+            copy: MenuEntry::new("C", "⮺ Copy"),
+            dictionary: MenuEntry::new("D", "◫ Dictionary"),
+            split: MenuEntry::new("S", "󰃻 Split"),
+            scroll_down: MenuEntry::new("J", "> Down/Right"),
+            scroll_up: MenuEntry::new("K", "< Up/Left"),
+            scroll_increase: MenuEntry::new("I", "+ Distance Increase"),
+            scroll_decrease: MenuEntry::new("D", "- Distance Decrease"),
+            scroll_top: MenuEntry::new("GG", "󰢦 Top"),
+            scroll_bottom: MenuEntry::new("󰘶G", "󰢢 Bottom"),
         }
     }
 }
@@ -743,53 +714,25 @@ mod tests {
     }
 
     #[test]
-    fn test_key_bindings_toml() {
+    fn test_menu_toml() {
         // Missing table keeps every default.
         let config: GlyphlowConfig = toml::from_str("").unwrap();
-        assert_eq!(config.keybindings, KeyBindings::default());
-        assert_eq!(config.keybindings.scroll_top, "GG");
-        assert_eq!(config.keybindings.scroll_bottom, "󰘶G");
+        assert_eq!(config.menu, MenuEntries::default());
+        assert_eq!(config.menu.scroll_top, MenuEntry::new("GG", "󰢦 Top"));
+        assert_eq!(config.menu.scroll_bottom.key, "󰘶G");
 
-        // A partial table overrides only the fields it names.
+        // A partial table overrides only the entries it names.
         let config: GlyphlowConfig =
-            toml::from_str("[keybindings]\npress = \"Q\"\nscroll_top = \"T\"\n").unwrap();
-        assert_eq!(config.keybindings.press, "Q");
-        assert_eq!(config.keybindings.scroll_top, "T");
-        assert_eq!(config.keybindings.text, "T");
+            toml::from_str("[menu.press]\nkey = \"Q\"\nlabel = \"Click\"\n").unwrap();
+        assert_eq!(config.menu.press, MenuEntry::new("Q", "Click"));
+        assert_eq!(config.menu.text, MenuEntries::default().text);
 
-        // Round trip preserves the configured values.
+        // Round trip preserves the configured entries.
         let toml_str = toml::to_string(&config).unwrap();
-        assert!(toml_str.contains("[keybindings]"));
+        assert!(toml_str.contains("[menu.text]"));
         assert_eq!(
-            toml::from_str::<GlyphlowConfig>(&toml_str)
-                .unwrap()
-                .keybindings,
-            config.keybindings
-        );
-    }
-
-    #[test]
-    fn test_menu_labels_toml() {
-        // Missing table keeps every default.
-        let config: GlyphlowConfig = toml::from_str("").unwrap();
-        assert_eq!(config.menu_labels, MenuLabels::default());
-        assert_eq!(config.menu_labels.press, "󰳽 Press");
-
-        // A partial table overrides only the fields it names.
-        let config: GlyphlowConfig =
-            toml::from_str("[menu_labels]\npress = \"Click\"\ncopy = \"Copy\"\n").unwrap();
-        assert_eq!(config.menu_labels.press, "Click");
-        assert_eq!(config.menu_labels.copy, "Copy");
-        assert_eq!(config.menu_labels.text, "󰦨 Text");
-
-        // Round trip preserves the configured labels.
-        let toml_str = toml::to_string(&config).unwrap();
-        assert!(toml_str.contains("[menu_labels]"));
-        assert_eq!(
-            toml::from_str::<GlyphlowConfig>(&toml_str)
-                .unwrap()
-                .menu_labels,
-            config.menu_labels
+            toml::from_str::<GlyphlowConfig>(&toml_str).unwrap().menu,
+            config.menu
         );
     }
 

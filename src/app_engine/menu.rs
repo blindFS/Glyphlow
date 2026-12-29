@@ -2,7 +2,7 @@ use super::AppEngine;
 use crate::{
     AppSignal, Mode, ScrollAction, TextAction,
     ax_element::Target,
-    config::{KeyBindings, MenuLabels, RoleOfInterest},
+    config::{MenuEntries, MenuEntry, RoleOfInterest},
     signal::MenuScope,
 };
 
@@ -38,89 +38,57 @@ impl MenuScope {
         }
     }
 
-    fn builtin_rows<'a>(self, keys: &'a KeyBindings, labels: &'a MenuLabels) -> Vec<MenuRow<'a>> {
-        let row = |key: &'a str, display: &'a str, action: AppSignal| MenuRow {
-            key,
-            display,
+    fn builtin_rows<'a>(self, entries: &'a MenuEntries) -> Vec<MenuRow<'a>> {
+        let row = |entry: &'a MenuEntry, action: AppSignal| MenuRow {
+            key: &entry.key,
+            display: &entry.label,
             action,
         };
         match self {
             Self::Dashboard => vec![
-                row(&keys.text, &labels.text, AppSignal::Activate(Target::Text)),
+                row(&entries.text, AppSignal::Activate(Target::Text)),
+                row(&entries.press, AppSignal::Activate(Target::Clickable)),
+                row(&entries.scroll_bar, AppSignal::Activate(Target::Scrollable)),
+                row(&entries.input, AppSignal::Activate(Target::Editable)),
+                row(&entries.image, AppSignal::Activate(Target::Image)),
                 row(
-                    &keys.press,
-                    &labels.press,
-                    AppSignal::Activate(Target::Clickable),
-                ),
-                row(
-                    &keys.scroll_bar,
-                    &labels.scroll_bar,
-                    AppSignal::Activate(Target::Scrollable),
-                ),
-                row(
-                    &keys.input,
-                    &labels.input,
-                    AppSignal::Activate(Target::Editable),
-                ),
-                row(
-                    &keys.image,
-                    &labels.image,
-                    AppSignal::Activate(Target::Image),
-                ),
-                row(
-                    &keys.element_explorer,
-                    &labels.element_explorer,
+                    &entries.element_explorer,
                     AppSignal::Activate(Target::ChildElement),
                 ),
-                row(&keys.image_ocr, &labels.image_ocr, AppSignal::FrameOCR),
+                row(&entries.image_ocr, AppSignal::FrameOCR),
             ],
             Self::Text => vec![
+                row(&entries.copy, AppSignal::TextAction(TextAction::Copy)),
                 row(
-                    &keys.copy,
-                    &labels.copy,
-                    AppSignal::TextAction(TextAction::Copy),
-                ),
-                row(
-                    &keys.dictionary,
-                    &labels.dictionary,
+                    &entries.dictionary,
                     AppSignal::TextAction(TextAction::Dictionary),
                 ),
-                row(
-                    &keys.split,
-                    &labels.split,
-                    AppSignal::TextAction(TextAction::Split),
-                ),
+                row(&entries.split, AppSignal::TextAction(TextAction::Split)),
             ],
-            Self::Image => vec![row(&keys.image_ocr, &labels.image_ocr, AppSignal::FrameOCR)],
+            Self::Image => vec![row(&entries.image_ocr, AppSignal::FrameOCR)],
             Self::Scroll => vec![
                 row(
-                    &keys.scroll_down,
-                    &labels.scroll_down,
+                    &entries.scroll_down,
                     AppSignal::ScrollAction(ScrollAction::DownRight),
                 ),
                 row(
-                    &keys.scroll_up,
-                    &labels.scroll_up,
+                    &entries.scroll_up,
                     AppSignal::ScrollAction(ScrollAction::UpLeft),
                 ),
                 row(
-                    &keys.scroll_increase,
-                    &labels.scroll_increase,
+                    &entries.scroll_increase,
                     AppSignal::ScrollAction(ScrollAction::IncreaseDistance),
                 ),
                 row(
-                    &keys.scroll_decrease,
-                    &labels.scroll_decrease,
+                    &entries.scroll_decrease,
                     AppSignal::ScrollAction(ScrollAction::DecreaseDistance),
                 ),
                 row(
-                    &keys.scroll_top,
-                    &labels.scroll_top,
+                    &entries.scroll_top,
                     AppSignal::ScrollAction(ScrollAction::Top),
                 ),
                 row(
-                    &keys.scroll_bottom,
-                    &labels.scroll_bottom,
+                    &entries.scroll_bottom,
                     AppSignal::ScrollAction(ScrollAction::Bottom),
                 ),
             ],
@@ -199,9 +167,7 @@ impl AppEngine {
                 action,
             });
 
-        let builtins = scope
-            .builtin_rows(&self.config.keybindings, &self.config.menu_labels)
-            .into_iter();
+        let builtins = scope.builtin_rows(&self.config.menu).into_iter();
 
         builtins
             .chain(text_actions)
@@ -281,15 +247,14 @@ mod tests {
 
     #[test]
     fn builtin_rows_take_keys_and_labels_from_config() {
-        let keys = KeyBindings {
-            text: "X".into(),
+        let entries = MenuEntries {
+            text: MenuEntry {
+                key: "X".into(),
+                label: "Read".into(),
+            },
             ..Default::default()
         };
-        let labels = MenuLabels {
-            text: "Read".into(),
-            ..Default::default()
-        };
-        let rows = MenuScope::Dashboard.builtin_rows(&keys, &labels);
+        let rows = MenuScope::Dashboard.builtin_rows(&entries);
 
         let text = rows.iter().find(|row| row.key == "X").expect("custom key");
         assert_eq!(text.display, "Read");

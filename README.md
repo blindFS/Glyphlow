@@ -233,8 +233,7 @@ keeps its default instead of failing to load.
 | Name | Description | Default Value |
 | :--- | :--- | :--- |
 | `global_trigger_key` | Global hotkey to trigger the app | `ALT + G` |
-| `keybindings` | Keys of the built-in menu rows, see [Keybinding Options](#keybinding-options) | `[Default Keybindings]` |
-| `menu_labels` | Display text of the built-in menu rows, see [Menu Label Options](#menu-label-options) | `[Default Menu Labels]` |
+| `menu` | Keys and labels of the built-in menu rows, see [Menu Options](#menu-options) | `[Default Menu Entries]` |
 | `editor` | External editor command for editing text fields | `None` |
 | `text_actions` | Custom text actions (e.g., search, translate) | `[]` |
 | `workflows` | Sequences of primitive actions for specific UI roles | `[Default Workflows]` |
@@ -273,51 +272,36 @@ keeps its default instead of failing to load.
 | `theme.shadow_color` | Color of the shadow behind hints, grid labels and menus | $\color{#414868}{\blacksquare}$ |
 | `theme.enable_animation` | Animations for mouse events | `true` |
 
-### Keybinding Options
+### Menu Options
 
-Keys are plain strings matched as typed prefixes, like workflow keys: letters must be uppercase, and multi-character chords such as `GG` work. `image_ocr` is shared by the Dashboard and Image menus. Changing a key applies live, and a key that collides with an earlier row is shadowed.
+Each built-in menu row is one entry with a `key` and a `label`:
 
-| Name | Description | Default Value |
-| :--- | :--- | :--- |
-| `keybindings.text` | Dashboard: Text | `T` |
-| `keybindings.press` | Dashboard: Press | `P` |
-| `keybindings.scroll_bar` | Dashboard: ScrollBar | `S` |
-| `keybindings.input` | Dashboard: Input | `I` |
-| `keybindings.image` | Dashboard: Image | `M` |
-| `keybindings.element_explorer` | Dashboard: Element Explorer | `E` |
-| `keybindings.image_ocr` | Dashboard and Image: Image OCR | `O` |
-| `keybindings.copy` | Text: Copy | `C` |
-| `keybindings.dictionary` | Text: Dictionary | `D` |
-| `keybindings.split` | Text: Split | `S` |
-| `keybindings.scroll_down` | Scroll: Down/Right | `J` |
-| `keybindings.scroll_up` | Scroll: Up/Left | `K` |
-| `keybindings.scroll_increase` | Scroll: Distance Increase | `I` |
-| `keybindings.scroll_decrease` | Scroll: Distance Decrease | `D` |
-| `keybindings.scroll_top` | Scroll: Top | `GG` |
-| `keybindings.scroll_bottom` | Scroll: Bottom | `󰘶G` |
+```toml
+[menu.press]
+key = "Q"
+label = "Click"
+```
 
-### Menu Label Options
+Keys are plain strings matched as typed prefixes, like workflow keys: letters must be uppercase, and multi-character chords such as `GG` work. Labels accept any string, including Nerd Font glyphs. Setting an entry replaces both fields; omitted entries keep their defaults. `image_ocr` is shared by the Dashboard and Image menus. Changes apply live, and a key that collides with an earlier row is shadowed.
 
-Display text of the built-in menu rows. Any string is accepted, including Nerd Font glyphs; the field names match `keybindings`, and `image_ocr` is shared by the Dashboard and Image menus. Changes apply live.
-
-| Name | Description | Default Value |
-| :--- | :--- | :--- |
-| `menu_labels.text` | Dashboard: Text | `󰦨 Text` |
-| `menu_labels.press` | Dashboard: Press | `󰳽 Press` |
-| `menu_labels.scroll_bar` | Dashboard: ScrollBar | `󱕒 ScrollBar` |
-| `menu_labels.input` | Dashboard: Input | `󰊄 Input` |
-| `menu_labels.image` | Dashboard: Image | `󰋩 Image` |
-| `menu_labels.element_explorer` | Dashboard: Element Explorer | `󰙅 Element Explorer` |
-| `menu_labels.image_ocr` | Dashboard and Image: Image OCR | `󱄺 Image OCR` |
-| `menu_labels.copy` | Text: Copy | `⮺ Copy` |
-| `menu_labels.dictionary` | Text: Dictionary | `◫ Dictionary` |
-| `menu_labels.split` | Text: Split | `󰃻 Split` |
-| `menu_labels.scroll_down` | Scroll: Down/Right | `> Down/Right` |
-| `menu_labels.scroll_up` | Scroll: Up/Left | `< Up/Left` |
-| `menu_labels.scroll_increase` | Scroll: Distance Increase | `+ Distance Increase` |
-| `menu_labels.scroll_decrease` | Scroll: Distance Decrease | `- Distance Decrease` |
-| `menu_labels.scroll_top` | Scroll: Top | `󰢦 Top` |
-| `menu_labels.scroll_bottom` | Scroll: Bottom | `󰢢 Bottom` |
+| Name | Description | Default Key | Default Label |
+| :--- | :--- | :--- | :--- |
+| `menu.text` | Dashboard: Text | `T` | `󰦨 Text` |
+| `menu.press` | Dashboard: Press | `P` | `󰳽 Press` |
+| `menu.scroll_bar` | Dashboard: ScrollBar | `S` | `󱕒 ScrollBar` |
+| `menu.input` | Dashboard: Input | `I` | `󰊄 Input` |
+| `menu.image` | Dashboard: Image | `M` | `󰋩 Image` |
+| `menu.element_explorer` | Dashboard: Element Explorer | `E` | `󰙅 Element Explorer` |
+| `menu.image_ocr` | Dashboard and Image: Image OCR | `O` | `󱄺 Image OCR` |
+| `menu.copy` | Text: Copy | `C` | `⮺ Copy` |
+| `menu.dictionary` | Text: Dictionary | `D` | `◫ Dictionary` |
+| `menu.split` | Text: Split | `S` | `󰃻 Split` |
+| `menu.scroll_down` | Scroll: Down/Right | `J` | `> Down/Right` |
+| `menu.scroll_up` | Scroll: Up/Left | `K` | `< Up/Left` |
+| `menu.scroll_increase` | Scroll: Distance Increase | `I` | `+ Distance Increase` |
+| `menu.scroll_decrease` | Scroll: Distance Decrease | `D` | `- Distance Decrease` |
+| `menu.scroll_top` | Scroll: Top | `GG` | `󰢦 Top` |
+| `menu.scroll_bottom` | Scroll: Bottom | `󰘶G` | `󰢢 Bottom` |
 
 ### Grid Options
 
