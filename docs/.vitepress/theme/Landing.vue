@@ -173,7 +173,7 @@ async function copy(text: string, flag: typeof copiedInstall) {
           <div class="gl-hero-copy">
             <div class="gl-eyebrow">
               <span class="gl-pulse-dot"></span>
-              macOS · v0.6.1 · MIT
+              macOS · v0.6.0 · MIT
             </div>
 
             <h1>
