@@ -45,15 +45,29 @@ const APPLE_ALARM_BUNDLE_IDS: [&str; 3] = [
 
 const APPLE_NOTIFICATION_CENTER_BUNDLE_ID: &str = "com.apple.notificationcenterui";
 
+/// Electron process launches whose AX tree has been bootstrapped, remembered
+/// across app switches so switching back does not wait again while a recycled
+/// pid for a new process still does.
+#[derive(Default)]
+struct ElectronBootstrap(HashSet<(i32, i64)>);
+
+impl ElectronBootstrap {
+    /// Whether `(pid, launch_date)` still needs its one-time bootstrap,
+    /// marking it as done.
+    fn claim(&mut self, pid: i32, launch_date: i64) -> bool {
+        self.0.insert((pid, launch_date))
+    }
+}
+
 pub struct AppWindowInfo {
     pub window: AXUIElement,
     pub bundle_id: String,
     pid: i32,
+    /// Milliseconds since epoch from `NSRunningApplication::launchDate`.
+    launch_date: i64,
     pub is_electron: bool,
     pub frame: Frame,
-    /// Electron processes whose AX tree has been bootstrapped, kept across
-    /// refreshes so switching back to one does not wait again.
-    bootstrapped_pids: HashSet<i32>,
+    bootstrap: ElectronBootstrap,
 }
 
 impl AppWindowInfo {
@@ -65,9 +79,10 @@ impl AppWindowInfo {
             window: AXUIElement::system_wide(),
             bundle_id: String::new(),
             pid: -1,
+            launch_date: 0,
             is_electron: false,
             frame: screen_frame,
-            bootstrapped_pids: HashSet::new(),
+            bootstrap: ElectronBootstrap::default(),
         }
     }
 
@@ -77,9 +92,16 @@ impl AppWindowInfo {
             frame,
             is_electron: false,
             pid: -1,
+            launch_date: 0,
             bundle_id,
-            bootstrapped_pids: HashSet::new(),
+            bootstrap: ElectronBootstrap::default(),
         }
+    }
+
+    /// Replace the snapshot while keeping the Electron bootstrap memory.
+    fn apply_snapshot(&mut self, info: AppWindowInfo) {
+        let bootstrap = std::mem::take(&mut self.bootstrap);
+        *self = AppWindowInfo { bootstrap, ..info };
     }
 
     /// Refresh from the focused window. Returns `false` when no window could be
@@ -88,18 +110,19 @@ impl AppWindowInfo {
         let Some(info) = get_focused_window(screen_frame) else {
             return false;
         };
-        let bootstrapped_pids = std::mem::take(&mut self.bootstrapped_pids);
-        *self = AppWindowInfo {
-            bootstrapped_pids,
-            ..info
-        };
+        self.apply_snapshot(info);
         true
+    }
+
+    fn needs_bootstrap(&self) -> bool {
+        self.is_electron && !self.bootstrap.0.contains(&(self.pid, self.launch_date))
     }
 
     /// Wait for an Electron app's accessibility tree to appear the first time
     /// its process is traversed.
     pub(crate) fn bootstrap(&mut self, wait_ms: u64) {
-        if self.is_electron && self.bootstrapped_pids.insert(self.pid) {
+        if self.needs_bootstrap() {
+            self.bootstrap.claim(self.pid, self.launch_date);
             // HACK: need this to bootstrap UI tree generation for some electron apps, e.g. Discord
             let _ = AXUIElement::application(self.pid).role();
             std::thread::sleep(std::time::Duration::from_millis(wait_ms));
@@ -157,6 +180,9 @@ fn get_focused_window(screen_frame: Frame) -> Option<AppWindowInfo> {
     log::trace!("Focused app bundle id: {:?}", bundle_id);
 
     let pid = app.processIdentifier();
+    let launch_date = app
+        .launchDate()
+        .map_or(0, |d| (d.timeIntervalSince1970() * 1000.0) as i64);
     let is_electron = check_is_electron_app(&app).unwrap_or_default();
     let app_element = AXUIElement::application(pid);
 
@@ -174,10 +200,11 @@ fn get_focused_window(screen_frame: Frame) -> Option<AppWindowInfo> {
     Some(AppWindowInfo {
         window,
         pid,
+        launch_date,
         is_electron,
         bundle_id,
         frame,
-        bootstrapped_pids: HashSet::new(),
+        bootstrap: ElectronBootstrap::default(),
     })
 }
 
@@ -274,6 +301,117 @@ pub unsafe fn element_at_point(base: AXUIElementRef, x: f64, y: f64) -> Option<A
 mod tests {
     use super::*;
     use rstest::rstest;
+
+    fn window_info(pid: i32, launch_date: i64, is_electron: bool) -> AppWindowInfo {
+        AppWindowInfo {
+            window: AXUIElement::system_wide(),
+            bundle_id: format!("app.{pid}"),
+            pid,
+            launch_date,
+            is_electron,
+            frame: Frame::default(),
+            bootstrap: ElectronBootstrap::default(),
+        }
+    }
+
+    #[test]
+    fn claim_only_accepts_a_launch_once() {
+        let mut done = ElectronBootstrap::default();
+        assert!(done.claim(7, 1000));
+        assert!(!done.claim(7, 1000));
+        assert!(done.claim(8, 1000));
+        assert!(!done.claim(7, 1000));
+        assert!(!done.claim(8, 1000));
+        // A recycled pid for a newer process gets its own bootstrap.
+        assert!(done.claim(7, 2000));
+    }
+
+    #[test]
+    fn electron_wait_runs_once_per_process() {
+        let mut info = window_info(4242, 1000, true);
+        assert!(info.needs_bootstrap());
+        // A zero wait keeps the test deterministic while still exercising the
+        // real bootstrap path (the AX role query on a nonexistent pid is a no-op).
+        info.bootstrap(0);
+        assert!(!info.needs_bootstrap());
+        info.bootstrap(0);
+        assert_eq!(info.bootstrap.0.len(), 1);
+    }
+
+    #[test]
+    fn refreshing_does_not_bootstrap_and_remembers_initialized_apps() {
+        let mut info = window_info(4242, 1000, true);
+        info.bootstrap(0);
+
+        // Menu drawing only refreshes the snapshot; it must not trigger the
+        // wait, so a freshly switched-to Electron app still needs one.
+        info.apply_snapshot(window_info(4343, 2000, true));
+        assert!(info.needs_bootstrap());
+        info.bootstrap(0);
+        assert!(!info.needs_bootstrap());
+
+        // Switching back to the first app does not wait a second time.
+        info.apply_snapshot(window_info(4242, 1000, true));
+        assert!(!info.needs_bootstrap());
+        assert_eq!(info.bootstrap.0.len(), 2);
+    }
+
+    #[test]
+    fn recycled_pid_for_a_new_process_waits_again() {
+        let mut info = window_info(4242, 1000, true);
+        info.bootstrap(0);
+
+        info.apply_snapshot(window_info(4242, 2000, true));
+        assert!(info.needs_bootstrap());
+        info.bootstrap(0);
+        assert!(!info.needs_bootstrap());
+        assert_eq!(info.bootstrap.0.len(), 2);
+
+        // The earlier process is still remembered if it reappears.
+        info.apply_snapshot(window_info(4242, 1000, true));
+        assert!(!info.needs_bootstrap());
+    }
+
+    #[rstest]
+    #[case::same_process(4242, 1000, false)]
+    #[case::one_millisecond_apart(4242, 1001, true)]
+    #[case::different_pid_same_instant(4343, 1000, true)]
+    fn bootstrap_identity_distinguishes_launches(
+        #[case] pid: i32,
+        #[case] launch_date: i64,
+        #[case] expected_wait: bool,
+    ) {
+        let mut info = window_info(4242, 1000, true);
+        info.bootstrap(0);
+
+        info.apply_snapshot(window_info(pid, launch_date, true));
+        assert_eq!(info.needs_bootstrap(), expected_wait);
+        info.bootstrap(0);
+        assert_eq!(info.bootstrap.0.len(), usize::from(expected_wait) + 1);
+    }
+
+    #[test]
+    fn intervening_non_electron_app_does_not_claim_the_recycled_pid() {
+        let mut info = window_info(4242, 1000, true);
+        info.bootstrap(0);
+
+        info.apply_snapshot(window_info(4242, 1500, false));
+        assert!(!info.needs_bootstrap());
+        info.bootstrap(0);
+        assert_eq!(info.bootstrap.0.len(), 1);
+
+        // An Electron app launched later on that same pid still gets its wait.
+        info.apply_snapshot(window_info(4242, 1500, true));
+        assert!(info.needs_bootstrap());
+    }
+
+    #[test]
+    fn non_electron_apps_never_wait() {
+        let mut info = window_info(4242, 1000, false);
+        assert!(!info.needs_bootstrap());
+        info.bootstrap(0);
+        assert!(info.bootstrap.0.is_empty());
+    }
 
     #[rstest]
     #[case::https("https://example.com", Some("https://example.com"))]
