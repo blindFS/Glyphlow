@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::{collections::HashSet, path::PathBuf};
 
 use accessibility::{AXUIElement, AXUIElementAttributes};
 use accessibility_sys::{
@@ -51,12 +51,15 @@ pub struct AppWindowInfo {
     pid: i32,
     pub is_electron: bool,
     pub frame: Frame,
+    /// Electron processes whose AX tree has been bootstrapped, kept across
+    /// refreshes so switching back to one does not wait again.
+    bootstrapped_pids: HashSet<i32>,
 }
 
 impl AppWindowInfo {
     /// A sentinel covering every screen: the window is the *system-wide* element,
-    /// not a real window. Callers must not act on it before
-    /// [`get_focused_window`] has succeeded.
+    /// not a real window. Callers must not act on it before [`Self::refresh`]
+    /// has succeeded.
     pub fn default(screen_frame: Frame) -> Self {
         Self {
             window: AXUIElement::system_wide(),
@@ -64,6 +67,7 @@ impl AppWindowInfo {
             pid: -1,
             is_electron: false,
             frame: screen_frame,
+            bootstrapped_pids: HashSet::new(),
         }
     }
 
@@ -74,6 +78,31 @@ impl AppWindowInfo {
             is_electron: false,
             pid: -1,
             bundle_id,
+            bootstrapped_pids: HashSet::new(),
+        }
+    }
+
+    /// Refresh from the focused window. Returns `false` when no window could be
+    /// determined, leaving `self` untouched.
+    pub(crate) fn refresh(&mut self, screen_frame: Frame) -> bool {
+        let Some(info) = get_focused_window(screen_frame) else {
+            return false;
+        };
+        let bootstrapped_pids = std::mem::take(&mut self.bootstrapped_pids);
+        *self = AppWindowInfo {
+            bootstrapped_pids,
+            ..info
+        };
+        true
+    }
+
+    /// Wait for an Electron app's accessibility tree to appear the first time
+    /// its process is traversed.
+    pub(crate) fn bootstrap(&mut self, wait_ms: u64) {
+        if self.is_electron && self.bootstrapped_pids.insert(self.pid) {
+            // HACK: need this to bootstrap UI tree generation for some electron apps, e.g. Discord
+            let _ = AXUIElement::application(self.pid).role();
+            std::thread::sleep(std::time::Duration::from_millis(wait_ms));
         }
     }
 }
@@ -112,14 +141,8 @@ fn get_system_alarm_window(screen_frame: Frame) -> Option<AppWindowInfo> {
 /// The focused window and the app it belongs to.
 ///
 /// Precedence is deliberate: system alert panel, then popover (e.g. the Apple
-/// Music search field), then focused window. `last_info` must be the previous
-/// result — an Electron app whose pid changed gets a short sleep so its UI tree
-/// can appear.
-pub fn get_focused_window(
-    screen_frame: Frame,
-    last_info: &AppWindowInfo,
-    electron_init_wait_ms: u64,
-) -> Option<AppWindowInfo> {
+/// Music search field), then focused window.
+fn get_focused_window(screen_frame: Frame) -> Option<AppWindowInfo> {
     // NOTE: prioritize system alarms
     if let Some(res) = get_system_alarm_window(screen_frame) {
         return Some(res);
@@ -136,13 +159,6 @@ pub fn get_focused_window(
     let pid = app.processIdentifier();
     let is_electron = check_is_electron_app(&app).unwrap_or_default();
     let app_element = AXUIElement::application(pid);
-    let new_pid = pid != last_info.pid;
-
-    // HACK: need this to bootstrap UI tree generation for some electron apps, e.g. Discord
-    if is_electron && new_pid {
-        let _ = app_element.role();
-        std::thread::sleep(std::time::Duration::from_millis(electron_init_wait_ms));
-    }
 
     // NOTE: prioritize popover windows, e.g. Apple Music search
     let popover = app_element.windows().ok().and_then(|wins| {
@@ -161,6 +177,7 @@ pub fn get_focused_window(
         is_electron,
         bundle_id,
         frame,
+        bootstrapped_pids: HashSet::new(),
     })
 }
 

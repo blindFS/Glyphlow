@@ -8,7 +8,7 @@ use crate::{
     user_interface::{
         HintBox, MenuString, MenuStyle, find_overlaps, frame_color, resolve_collisions,
     },
-    util::{AppWindowInfo, element_at_point, get_focused_window},
+    util::{AppWindowInfo, element_at_point},
 };
 use accessibility::{AXUIElement, AXUIElementAttributes};
 use accessibility_sys::AXUIElementRef;
@@ -99,38 +99,21 @@ impl AppEngine {
         });
     }
 
-    /// Refresh the focused window and put its frame on screen.
+    /// Refresh the focused window and apply its config override.
     ///
     /// Returns `false` when the focused window could not be determined, leaving
-    /// `last_app_window_info` untouched — possibly still the sentinel default,
-    /// whose window is the *system-wide* element. Callers deriving a selection
-    /// from it must check this.
+    /// `front_window` untouched — possibly still the sentinel default, whose
+    /// window is the *system-wide* element. Callers deriving a selection from
+    /// it must check this.
     pub fn refresh_front_window(&mut self) -> bool {
-        self.refresh_front_window_inner(true)
-    }
-
-    /// Refresh the focused window without moving the selection frame on screen.
-    pub(super) fn refresh_front_window_silent(&mut self) -> bool {
-        self.refresh_front_window_inner(false)
-    }
-
-    fn refresh_front_window_inner(&mut self, draw_frame: bool) -> bool {
-        let Some(app_win_info) = get_focused_window(
-            self.overlay_frame,
-            &self.last_app_window_info,
-            self.config.electron_initial_wait_ms,
-        ) else {
+        let old_bundle_id = self.front_window.bundle_id.clone();
+        if !self.front_window.refresh(self.overlay_frame) {
             return false;
-        };
-
-        self.drawer.select_screen_frame(&app_win_info.frame);
-        if draw_frame {
-            self.drawer.draw_frame(&app_win_info.frame);
         }
+
+        self.drawer.select_screen_frame(&self.front_window.frame);
         // Only an app change can alter the overrides; this runs on every refresh.
-        let app_changed = app_win_info.bundle_id != self.last_app_window_info.bundle_id;
-        self.last_app_window_info = app_win_info;
-        if app_changed {
+        if self.front_window.bundle_id != old_bundle_id {
             self.apply_app_override();
         }
         true
@@ -140,11 +123,7 @@ impl AppEngine {
     pub(super) fn apply_app_override(&mut self) {
         self.clear_app_override();
 
-        let overrides = self
-            .config
-            .apps
-            .get(&self.last_app_window_info.bundle_id)
-            .cloned();
+        let overrides = self.config.apps.get(&self.front_window.bundle_id).cloned();
         let displaced = overrides.map(|over| self.config.apply_overrides(&over));
         self.config_displaced = displaced;
 
@@ -167,8 +146,8 @@ impl AppEngine {
     /// system-wide element, and a generic workflow would act on the middle of the
     /// screen.
     pub fn select_focused_window(&mut self) {
-        let AppWindowInfo { window, frame, .. } = &self.last_app_window_info;
-        self.selected = Some(ElementOfInterest::new(
+        let AppWindowInfo { window, frame, .. } = &self.front_window;
+        self.select(ElementOfInterest::new(
             window.clone(),
             None,
             RoleOfInterest::Window,
@@ -178,10 +157,11 @@ impl AppEngine {
 
     /// Start a traversal for `target` and hand back the channel its results
     /// arrive on.
-    pub(super) fn ui_element_traverse_on_activation(
-        &mut self,
-        target: Target,
-    ) -> Receiver<ElementSignal> {
+    fn start_traversal(&mut self, target: Target) -> Receiver<ElementSignal> {
+        // HACK: need this to bootstrap UI tree generation for some electron apps, e.g. Discord
+        self.front_window
+            .bootstrap(self.config.electron_initial_wait_ms);
+
         // HACK: abuse self.target to mark whether to call external editor
         self.target = target.clone();
         let target = match target {
@@ -189,8 +169,8 @@ impl AppEngine {
             _ => target,
         };
 
-        let window = self.last_app_window_info.window.clone();
-        let window_frame = self.last_app_window_info.frame;
+        let window = self.front_window.window.clone();
+        let window_frame = self.front_window.frame;
         // The menu `ShowMenu` opens is a window of its own.
         let app_wide = matches!(target, Target::Custom(_));
         let (scope_root, vis_frame, vis_level) = if app_wide {
@@ -241,6 +221,9 @@ impl AppEngine {
         self.set_mode(Mode::Filtering(FilterMode::Generic));
 
         log::debug!("Start traversing, target: {target:?}");
+        if self.refresh_front_window() {
+            self.draw_selection_frame();
+        }
         self.run_traversal(target, true);
         log::debug!("Finish traversing");
     }
@@ -250,7 +233,9 @@ impl AppEngine {
     pub(super) fn run_traversal(&mut self, target: Target, notify_empty: bool) -> bool {
         self.clear_cache();
         self.drawer.clear_menus();
-        let result_rx = self.ui_element_traverse_on_activation(target);
+        // Commit the hide before `start_traversal` may block on the Electron bootstrap.
+        CATransaction::flush();
+        let result_rx = self.start_traversal(target);
 
         let mut color_idx = 0;
         autoreleasepool(|_| {
@@ -297,8 +282,7 @@ impl AppEngine {
         base: AXUIElementRef,
         confirmed: &mut [bool],
     ) -> bool {
-        if self.last_app_window_info.is_electron || confirmed[idx] || self.hint_boxes[idx].disabled
-        {
+        if self.front_window.is_electron || confirmed[idx] || self.hint_boxes[idx].disabled {
             return false;
         }
 
@@ -423,7 +407,7 @@ impl AppEngine {
             }
         } else if target == Target::ImageOCR {
             // Fallback to full window OCR if no image or leaf group found
-            let AppWindowInfo { window, frame, .. } = &self.last_app_window_info;
+            let AppWindowInfo { window, frame, .. } = &self.front_window;
             let eoi = ElementOfInterest::new(window.clone(), None, RoleOfInterest::Image, *frame);
             self.handle_element_found(eoi, &mut 0, true);
         } else if target == Target::Scrollable
