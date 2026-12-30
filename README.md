@@ -233,6 +233,7 @@ keeps its default instead of failing to load.
 | Name | Description | Default Value |
 | :--- | :--- | :--- |
 | `global_trigger_key` | Global hotkey to trigger the app | `ALT + G` |
+| `menu` | Keys and labels of the built-in menu rows, see [Menu Options](#menu-options) | `[Default Menu Entries]` |
 | `editor` | External editor command for editing text fields | `None` |
 | `text_actions` | Custom text actions (e.g., search, translate) | `[]` |
 | `workflows` | Sequences of primitive actions for specific UI roles | `[Default Workflows]` |
@@ -270,6 +271,55 @@ keeps its default instead of failing to load.
 | `theme.frame_colors` | Colors used for large UI element frames | [ $\color{#e0af68}{\blacksquare}$, $\color{#9ece6a}{\blacksquare}$, $\color{#bb9af7}{\blacksquare}$, $\color{#f7768e}{\blacksquare}$ ] |
 | `theme.shadow_color` | Color of the shadow behind hints, grid labels and menus | $\color{#414868}{\blacksquare}$ |
 | `theme.enable_animation` | Animations for mouse events | `true` |
+
+### Menu Options
+
+Each built-in menu row is one entry with a `key` and a `label`:
+
+```toml
+[menu.press]
+key = "Q"
+label = "Click"
+```
+
+Keys are plain strings matched as typed prefixes, like workflow keys: letters
+must be uppercase, and multi-character chords such as `GG` work. Labels accept
+any string, including Nerd Font glyphs. Both `key` and `label` are required when
+setting an entry; omitted entries keep their defaults.
+
+`image_ocr` is shared by the Dashboard and Image menus. Changes apply live, and
+a key that collides with an earlier row is shadowed.
+
+| Name | Description | Default Key | Default Label |
+| :--- | :--- | :--- | :--- |
+| `menu.text` | Dashboard: Text | `T` | `󰦨 Text` |
+| `menu.press` | Dashboard: Press | `P` | `󰳽 Press` |
+| `menu.scroll_bar` | Dashboard: ScrollBar | `S` | `󱕒 ScrollBar` |
+| `menu.input` | Dashboard: Input | `I` | `󰊄 Input` |
+| `menu.image` | Dashboard: Image | `M` | `󰋩 Image` |
+| `menu.element_explorer` | Dashboard: Element Explorer | `E` | `󰙅 Element Explorer` |
+| `menu.image_ocr` | Dashboard and Image: Image OCR | `O` | `󱄺 Image OCR` |
+| `menu.copy` | Text: Copy | `C` | `⮺ Copy` |
+| `menu.dictionary` | Text: Dictionary | `D` | `◫ Dictionary` |
+| `menu.split` | Text: Split | `S` | `󰃻 Split` |
+| `menu.scroll_down` | Scroll: Down/Right | `J` | `> Down/Right` |
+| `menu.scroll_up` | Scroll: Up/Left | `K` | `< Up/Left` |
+| `menu.scroll_increase` | Scroll: Distance Increase | `I` | `+ Distance Increase` |
+| `menu.scroll_decrease` | Scroll: Distance Decrease | `D` | `- Distance Decrease` |
+| `menu.scroll_top` | Scroll: Top | `GG` | `󰢦 Top` |
+| `menu.scroll_bottom` | Scroll: Bottom | `󰘶G` | `󰢢 Bottom` |
+
+### Grid Options
+
+| Name | Description | Default Value |
+| :--- | :--- | :--- |
+| `grid.rows` | Number of rows per grid level | `3` |
+| `grid.cols` | Number of columns per grid level | `3` |
+| `grid.keys` | Keys labelling the cells, in reading order | `UIOJKLNM/` |
+| `grid.font` | Font used for the grid badges | `Andale Mono:12` |
+| `grid.grid_color` | Color of the grid lines | `#c0caf560` |
+| `grid.badge_bg_color` | Background color of the cell badges | `#769ff0d0` |
+| `grid.badge_fg_color` | Foreground (text) color of the cell badges | `#111726ff` |
 
 </details>
 

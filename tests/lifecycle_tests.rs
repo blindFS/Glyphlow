@@ -937,6 +937,36 @@ fn main() {
                 TestEvent::ExpectMode(Mode::WaitAndDeactivate),
             ],
         },
+        Scenario {
+            name: "Scenario 34: Built-in menu keys follow the configured menu entries",
+            config: {
+                let mut config = GlyphlowConfig::default();
+                config.menu.scroll_down.key = "Y".into();
+                config.menu.scroll_top.key = "TT".into();
+                config.menu.scroll_bottom.key = "B".into();
+                config
+            },
+            events: vec![
+                TestEvent::SetMode(Mode::Menu(MenuScope::Scroll)),
+                TestEvent::ClearSignals,
+                TestEvent::PressKey(Key::KeyY),
+                TestEvent::ExpectSignal(AppSignal::MenuKey('Y')),
+                TestEvent::ExpectSignal(AppSignal::ScrollAction(ScrollAction::DownRight)),
+                TestEvent::ReleaseKey(Key::KeyY),
+                TestEvent::ClearSignals,
+                // A two-key chord still needs both keys.
+                TestEvent::PressKey(Key::KeyT),
+                TestEvent::ReleaseKey(Key::KeyT),
+                TestEvent::PressKey(Key::KeyT),
+                TestEvent::ExpectSignal(AppSignal::ScrollAction(ScrollAction::Top)),
+                TestEvent::ReleaseKey(Key::KeyT),
+                TestEvent::ClearSignals,
+                // The bottom row no longer needs the shift glyph.
+                TestEvent::PressKey(Key::KeyB),
+                TestEvent::ExpectSignal(AppSignal::ScrollAction(ScrollAction::Bottom)),
+                TestEvent::ReleaseKey(Key::KeyB),
+            ],
+        },
     ];
 
     let rt = tokio::runtime::Builder::new_current_thread()

@@ -388,6 +388,71 @@ mod key_combo_format {
     }
 }
 
+/// Key and display text of one built-in menu row.
+#[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
+pub struct MenuEntry {
+    pub key: String,
+    pub label: String,
+}
+
+impl MenuEntry {
+    pub(crate) fn new(key: &str, label: &str) -> Self {
+        Self {
+            key: key.into(),
+            label: label.into(),
+        }
+    }
+}
+
+/// Key and label of each built-in menu row, keyed by action.
+///
+/// Keys are typed prefixes like workflow keys (uppercase letters); labels
+/// accept any string. [`image_ocr`](Self::image_ocr) is shared by Dashboard
+/// and Image.
+#[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
+#[serde(default)]
+pub struct MenuEntries {
+    pub text: MenuEntry,
+    pub press: MenuEntry,
+    pub scroll_bar: MenuEntry,
+    pub input: MenuEntry,
+    pub image: MenuEntry,
+    pub element_explorer: MenuEntry,
+    pub image_ocr: MenuEntry,
+    pub copy: MenuEntry,
+    pub dictionary: MenuEntry,
+    pub split: MenuEntry,
+    pub scroll_down: MenuEntry,
+    pub scroll_up: MenuEntry,
+    pub scroll_increase: MenuEntry,
+    pub scroll_decrease: MenuEntry,
+    pub scroll_top: MenuEntry,
+    pub scroll_bottom: MenuEntry,
+}
+
+impl Default for MenuEntries {
+    fn default() -> Self {
+        Self {
+            text: MenuEntry::new("T", "󰦨 Text"),
+            press: MenuEntry::new("P", "󰳽 Press"),
+            scroll_bar: MenuEntry::new("S", "󱕒 ScrollBar"),
+            input: MenuEntry::new("I", "󰊄 Input"),
+            image: MenuEntry::new("M", "󰋩 Image"),
+            element_explorer: MenuEntry::new("E", "󰙅 Element Explorer"),
+            image_ocr: MenuEntry::new("O", "󱄺 Image OCR"),
+            copy: MenuEntry::new("C", "⮺ Copy"),
+            dictionary: MenuEntry::new("D", "◫ Dictionary"),
+            split: MenuEntry::new("S", "󰃻 Split"),
+            scroll_down: MenuEntry::new("J", "> Down/Right"),
+            scroll_up: MenuEntry::new("K", "< Up/Left"),
+            scroll_increase: MenuEntry::new("I", "+ Distance Increase"),
+            scroll_decrease: MenuEntry::new("D", "- Distance Decrease"),
+            scroll_top: MenuEntry::new("GG", "󰢦 Top"),
+            scroll_bottom: MenuEntry::new("󰘶G", "󰢢 Bottom"),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -645,6 +710,25 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn test_menu_toml() {
+        let config: GlyphlowConfig = toml::from_str("").unwrap();
+        assert_eq!(config.menu, MenuEntries::default());
+        assert_eq!(config.menu.scroll_top, MenuEntry::new("GG", "󰢦 Top"));
+        assert_eq!(config.menu.scroll_bottom.key, "󰘶G");
+
+        let config: GlyphlowConfig =
+            toml::from_str("[menu.press]\nkey = \"Q\"\nlabel = \"Click\"\n").unwrap();
+        assert_eq!(config.menu.press, MenuEntry::new("Q", "Click"));
+        assert_eq!(config.menu.text, MenuEntries::default().text);
+
+        let toml_str = toml::to_string(&config).unwrap();
+        assert_eq!(
+            toml::from_str::<GlyphlowConfig>(&toml_str).unwrap().menu,
+            config.menu
+        );
     }
 
     #[test]
