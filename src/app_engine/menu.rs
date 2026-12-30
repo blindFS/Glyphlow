@@ -39,6 +39,8 @@ impl MenuScope {
     }
 
     fn builtin_rows<'a>(self, entries: &'a MenuEntries) -> Vec<MenuRow<'a>> {
+        use AppSignal::{Activate, FrameOCR, ScrollAction as Scroll, TextAction as Text};
+
         let row = |entry: &'a MenuEntry, action: AppSignal| MenuRow {
             key: &entry.key,
             display: &entry.label,
@@ -46,51 +48,33 @@ impl MenuScope {
         };
         match self {
             Self::Dashboard => vec![
-                row(&entries.text, AppSignal::Activate(Target::Text)),
-                row(&entries.press, AppSignal::Activate(Target::Clickable)),
-                row(&entries.scroll_bar, AppSignal::Activate(Target::Scrollable)),
-                row(&entries.input, AppSignal::Activate(Target::Editable)),
-                row(&entries.image, AppSignal::Activate(Target::Image)),
-                row(
-                    &entries.element_explorer,
-                    AppSignal::Activate(Target::ChildElement),
-                ),
-                row(&entries.image_ocr, AppSignal::FrameOCR),
+                row(&entries.text, Activate(Target::Text)),
+                row(&entries.press, Activate(Target::Clickable)),
+                row(&entries.scroll_bar, Activate(Target::Scrollable)),
+                row(&entries.input, Activate(Target::Editable)),
+                row(&entries.image, Activate(Target::Image)),
+                row(&entries.element_explorer, Activate(Target::ChildElement)),
+                row(&entries.image_ocr, FrameOCR),
             ],
             Self::Text => vec![
-                row(&entries.copy, AppSignal::TextAction(TextAction::Copy)),
-                row(
-                    &entries.dictionary,
-                    AppSignal::TextAction(TextAction::Dictionary),
-                ),
-                row(&entries.split, AppSignal::TextAction(TextAction::Split)),
+                row(&entries.copy, Text(TextAction::Copy)),
+                row(&entries.dictionary, Text(TextAction::Dictionary)),
+                row(&entries.split, Text(TextAction::Split)),
             ],
-            Self::Image => vec![row(&entries.image_ocr, AppSignal::FrameOCR)],
+            Self::Image => vec![row(&entries.image_ocr, FrameOCR)],
             Self::Scroll => vec![
-                row(
-                    &entries.scroll_down,
-                    AppSignal::ScrollAction(ScrollAction::DownRight),
-                ),
-                row(
-                    &entries.scroll_up,
-                    AppSignal::ScrollAction(ScrollAction::UpLeft),
-                ),
+                row(&entries.scroll_down, Scroll(ScrollAction::DownRight)),
+                row(&entries.scroll_up, Scroll(ScrollAction::UpLeft)),
                 row(
                     &entries.scroll_increase,
-                    AppSignal::ScrollAction(ScrollAction::IncreaseDistance),
+                    Scroll(ScrollAction::IncreaseDistance),
                 ),
                 row(
                     &entries.scroll_decrease,
-                    AppSignal::ScrollAction(ScrollAction::DecreaseDistance),
+                    Scroll(ScrollAction::DecreaseDistance),
                 ),
-                row(
-                    &entries.scroll_top,
-                    AppSignal::ScrollAction(ScrollAction::Top),
-                ),
-                row(
-                    &entries.scroll_bottom,
-                    AppSignal::ScrollAction(ScrollAction::Bottom),
-                ),
+                row(&entries.scroll_top, Scroll(ScrollAction::Top)),
+                row(&entries.scroll_bottom, Scroll(ScrollAction::Bottom)),
             ],
         }
     }
@@ -248,15 +232,12 @@ mod tests {
     #[test]
     fn builtin_rows_take_keys_and_labels_from_config() {
         let entries = MenuEntries {
-            text: MenuEntry {
-                key: "X".into(),
-                label: "Read".into(),
-            },
+            text: MenuEntry::new("X", "Read"),
             ..Default::default()
         };
         let rows = MenuScope::Dashboard.builtin_rows(&entries);
 
-        let text = rows.iter().find(|row| row.key == "X").expect("custom key");
+        let text = rows.iter().find(|row| row.key == "X").unwrap();
         assert_eq!(text.display, "Read");
         assert_eq!(text.action, AppSignal::Activate(Target::Text));
         assert_eq!(rows.len(), 7);

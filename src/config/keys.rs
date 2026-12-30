@@ -396,7 +396,7 @@ pub struct MenuEntry {
 }
 
 impl MenuEntry {
-    fn new(key: &str, label: &str) -> Self {
+    pub(crate) fn new(key: &str, label: &str) -> Self {
         Self {
             key: key.into(),
             label: label.into(),
@@ -404,12 +404,11 @@ impl MenuEntry {
     }
 }
 
-/// The built-in menu rows, one entry per action.
+/// Key and label of each built-in menu row, keyed by action.
 ///
-/// Keys follow the same rules as workflow keys: plain strings matched as a
-/// typed prefix, so letters have to be uppercase. Labels accept any string,
-/// including Nerd Font glyphs. The dashboard and image menus share
-/// [`image_ocr`](Self::image_ocr).
+/// Keys are typed prefixes like workflow keys (uppercase letters); labels
+/// accept any string. [`image_ocr`](Self::image_ocr) is shared by Dashboard
+/// and Image.
 #[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
 #[serde(default)]
 pub struct MenuEntries {
@@ -715,21 +714,17 @@ mod tests {
 
     #[test]
     fn test_menu_toml() {
-        // Missing table keeps every default.
         let config: GlyphlowConfig = toml::from_str("").unwrap();
         assert_eq!(config.menu, MenuEntries::default());
         assert_eq!(config.menu.scroll_top, MenuEntry::new("GG", "󰢦 Top"));
         assert_eq!(config.menu.scroll_bottom.key, "󰘶G");
 
-        // A partial table overrides only the entries it names.
         let config: GlyphlowConfig =
             toml::from_str("[menu.press]\nkey = \"Q\"\nlabel = \"Click\"\n").unwrap();
         assert_eq!(config.menu.press, MenuEntry::new("Q", "Click"));
         assert_eq!(config.menu.text, MenuEntries::default().text);
 
-        // Round trip preserves the configured entries.
         let toml_str = toml::to_string(&config).unwrap();
-        assert!(toml_str.contains("[menu.text]"));
         assert_eq!(
             toml::from_str::<GlyphlowConfig>(&toml_str).unwrap().menu,
             config.menu

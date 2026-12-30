@@ -282,7 +282,13 @@ key = "Q"
 label = "Click"
 ```
 
-Keys are plain strings matched as typed prefixes, like workflow keys: letters must be uppercase, and multi-character chords such as `GG` work. Labels accept any string, including Nerd Font glyphs. Setting an entry replaces both fields; omitted entries keep their defaults. `image_ocr` is shared by the Dashboard and Image menus. Changes apply live, and a key that collides with an earlier row is shadowed.
+Keys are plain strings matched as typed prefixes, like workflow keys: letters
+must be uppercase, and multi-character chords such as `GG` work. Labels accept
+any string, including Nerd Font glyphs. Both `key` and `label` are required when
+setting an entry; omitted entries keep their defaults.
+
+`image_ocr` is shared by the Dashboard and Image menus. Changes apply live, and
+a key that collides with an earlier row is shadowed.
 
 | Name | Description | Default Key | Default Label |
 | :--- | :--- | :--- | :--- |
