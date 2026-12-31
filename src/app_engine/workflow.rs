@@ -394,7 +394,6 @@ impl AppEngine {
                     info.push_styled("Mouse Pos", MenuStyle::Header)
                         .push(&format!(": x: {x}, y: {y}\n"));
                 }
-                self.set_mode(Mode::WaitAndDeactivate);
                 self.notify_styled(info, Level::Debug);
                 return Flow::Stop;
             }
