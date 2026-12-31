@@ -13,7 +13,7 @@
       flake-utils,
     }:
     let
-      version = "0.6.0";
+      version = "0.6.1";
       systems = [ "aarch64-darwin" ];
       forEachSystem = flake-utils.lib.eachSystem systems;
     in
@@ -102,7 +102,7 @@
           '';
           src = pkgs.fetchurl {
             url = "https://github.com/blindFS/Glyphlow/releases/download/v${version}/glyphlow.tar.gz";
-            hash = "sha256-enipM6EaFPIVoXB9YYLqiprdDpviNJqWuTElinKvb6Y=";
+            hash = "sha256-DH47l6/dslUpeRBkVwZq6lgopYAVoSze/xl5LFsUFkg=";
           };
         };
 
@@ -124,7 +124,7 @@
           completions = true;
           src = pkgs.fetchurl {
             url = "https://github.com/blindFS/Glyphlow/releases/download/v${version}/glyphlow-cli.tar.gz";
-            hash = "sha256-MsjYUp/ztzWPd+NlFn+tSDd+Q3+6awtS9GHOYuIXZlI=";
+            hash = "sha256-3Tti4Vsne00rKvV4AdjcGnqw0RcA3FwlHUu8t63I8hw=";
           };
         };
       in
