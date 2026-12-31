@@ -28,7 +28,7 @@ pub(crate) const BACKSPACE_CHAR: char = '\u{f006e}';
 
 /// Builds [`AlphabeticKey::to_char`] and [`AlphabeticKey::shifted_char`] from a
 /// single table, so the two views of one keyboard layout cannot drift apart.
-/// Keys that type nothing are left out and fall through to `' '`.
+/// Keys that type nothing report a stand-in glyph, or `' '` for the rest.
 macro_rules! key_char_table {
     ($($key:ident => $plain:literal / $shifted:literal),* $(,)?) => {
         fn to_char(&self) -> char {
@@ -36,6 +36,11 @@ macro_rules! key_char_table {
                 $(Key::$key => $plain,)*
                 // Stand-ins for keys that are not characters at all.
                 Key::Backspace | Key::Delete => BACKSPACE_CHAR,
+                Key::Enter => '⏎',
+                Key::ControlLeft | Key::ControlRight => '⌃',
+                Key::AltLeft | Key::AltRight => '⌥',
+                Key::MetaLeft | Key::MetaRight => '⌘',
+                Key::Tab => '⇥',
                 Key::ShiftLeft | Key::ShiftRight => '󰘶',
                 _ => ' ',
             }
@@ -44,8 +49,8 @@ macro_rules! key_char_table {
         fn shifted_char(&self) -> char {
             match self {
                 $(Key::$key => $shifted,)*
-                Key::Backspace | Key::Delete => BACKSPACE_CHAR,
-                _ => ' ',
+                Key::ShiftLeft | Key::ShiftRight => ' ',
+                _ => self.to_char(),
             }
         }
     };
@@ -499,11 +504,15 @@ mod tests {
     // it falls back to the blank.
     #[case::backspace(Key::Backspace, BACKSPACE_CHAR, BACKSPACE_CHAR)]
     #[case::delete_reports_the_same(Key::Delete, BACKSPACE_CHAR, BACKSPACE_CHAR)]
+    #[case::enter(Key::Enter, '⏎', '⏎')]
+    #[case::control(Key::ControlLeft, '⌃', '⌃')]
+    #[case::option(Key::AltLeft, '⌥', '⌥')]
+    #[case::command(Key::MetaLeft, '⌘', '⌘')]
+    #[case::tab(Key::Tab, '⇥', '⇥')]
     #[case::shift(Key::ShiftLeft, '󰘶', ' ')]
     // Everything else is blank.
     #[case::escape(Key::Escape, ' ', ' ')]
     #[case::space(Key::Space, ' ', ' ')]
-    #[case::modifier(Key::MetaLeft, ' ', ' ')]
     fn to_char_and_shifted_char_follow_one_keyboard_layout(
         #[case] key: Key,
         #[case] plain: char,

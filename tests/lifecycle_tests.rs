@@ -701,8 +701,8 @@ fn main() {
                 TestEvent::PressKey(Key::Enter),
                 TestEvent::ExpectNoSignal,
                 TestEvent::ReleaseKey(Key::Enter),
-                // A word picker has nothing to run again either, and a menu does
-                // not take Enter as one of its keys.
+                // A word picker has nothing to run again either. A menu rejects
+                // Enter like any other key that reaches no row.
                 TestEvent::SetMode(Mode::Filtering(FilterMode::WordPicking)),
                 TestEvent::ClearSignals,
                 TestEvent::PressKey(Key::Enter),
@@ -711,7 +711,7 @@ fn main() {
                 TestEvent::SetMode(Mode::Menu(MenuScope::Dashboard)),
                 TestEvent::ClearSignals,
                 TestEvent::PressKey(Key::Enter),
-                TestEvent::ExpectNoSignal,
+                TestEvent::ExpectSignal(AppSignal::MenuKey('⏎')),
                 TestEvent::ReleaseKey(Key::Enter),
                 // Enter re-runs the traversal that produced the hints. This comes
                 // last on purpose: the traversal ends in a notification, whose
@@ -965,6 +965,49 @@ fn main() {
                 TestEvent::PressKey(Key::KeyB),
                 TestEvent::ExpectSignal(AppSignal::ScrollAction(ScrollAction::Bottom)),
                 TestEvent::ReleaseKey(Key::KeyB),
+            ],
+        },
+        Scenario {
+            name: "Scenario 35: Non-shift modifiers and Enter in a scrolling menu show the wrong-key error",
+            config: GlyphlowConfig {
+                hide_scrolling_menu: true,
+                ..GlyphlowConfig::default()
+            },
+            events: vec![
+                TestEvent::SetMode(Mode::Menu(MenuScope::Scroll)),
+                TestEvent::ClearSignals,
+                TestEvent::ExpectMenuHidden(true),
+                TestEvent::PressKey(Key::AltLeft),
+                TestEvent::ExpectSignal(AppSignal::MenuKey('⌥')),
+                TestEvent::ReleaseKey(Key::AltLeft),
+                TestEvent::ExpectMode(Mode::Menu(MenuScope::Scroll)),
+                TestEvent::ExpectMenuHidden(false),
+                TestEvent::ClearSignals,
+                TestEvent::PressKey(Key::Backspace),
+                TestEvent::ReleaseKey(Key::Backspace),
+                TestEvent::ExpectMenuHidden(true),
+                TestEvent::ClearSignals,
+                TestEvent::PressKey(Key::Tab),
+                TestEvent::ExpectSignal(AppSignal::MenuKey('⇥')),
+                TestEvent::ReleaseKey(Key::Tab),
+                TestEvent::ExpectMenuHidden(false),
+                TestEvent::ClearSignals,
+                TestEvent::PressKey(Key::Backspace),
+                TestEvent::ReleaseKey(Key::Backspace),
+                TestEvent::ExpectMenuHidden(true),
+                TestEvent::ClearSignals,
+                TestEvent::PressKey(Key::Enter),
+                TestEvent::ExpectSignal(AppSignal::MenuKey('⏎')),
+                TestEvent::ReleaseKey(Key::Enter),
+                TestEvent::ExpectMenuHidden(false),
+                TestEvent::ClearSignals,
+                TestEvent::PressKey(Key::ControlLeft),
+                TestEvent::ExpectSignal(AppSignal::MenuKey('⌃')),
+                TestEvent::ReleaseKey(Key::ControlLeft),
+                TestEvent::ClearSignals,
+                TestEvent::PressKey(Key::MetaLeft),
+                TestEvent::ExpectSignal(AppSignal::MenuKey('⌘')),
+                TestEvent::ReleaseKey(Key::MetaLeft),
             ],
         },
     ];
