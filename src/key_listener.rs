@@ -40,8 +40,9 @@ impl KeyListener {
             }
             Key::Backspace | Key::Delete => self.send(AppSignal::MenuBackspace),
             _ => {
-                // Keys that type nothing cannot complete a row. A bare Shift is
-                // not one of them: it is the `󰘶` in `󰘶G`.
+                // Keys with no stand-in glyph report a blank and cannot
+                // complete a row. A bare Shift is not one of them: it is the
+                // `󰘶` in `󰘶G`.
                 let key_char = key.to_char();
                 if key_char != ' ' {
                     self.send(AppSignal::MenuKey(key_char));
@@ -116,7 +117,7 @@ impl KeyListener {
                         self.send(AppSignal::FinishSearch(mode));
                         *state = Mode::Filtering(mode);
                     }
-                    Key::ShiftLeft | Key::ShiftRight => (),
+                    key if ModifierKey::of(&key).is_some() => (),
                     Key::Escape => {
                         self.send(AppSignal::DeActivate);
                         *state = Mode::Idle

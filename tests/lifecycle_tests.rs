@@ -701,8 +701,8 @@ fn main() {
                 TestEvent::PressKey(Key::Enter),
                 TestEvent::ExpectNoSignal,
                 TestEvent::ReleaseKey(Key::Enter),
-                // A word picker has nothing to run again either, and a menu does
-                // not take Enter as one of its keys.
+                // A word picker has nothing to run again either. A menu rejects
+                // Enter like any other key that reaches no row.
                 TestEvent::SetMode(Mode::Filtering(FilterMode::WordPicking)),
                 TestEvent::ClearSignals,
                 TestEvent::PressKey(Key::Enter),
@@ -711,7 +711,7 @@ fn main() {
                 TestEvent::SetMode(Mode::Menu(MenuScope::Dashboard)),
                 TestEvent::ClearSignals,
                 TestEvent::PressKey(Key::Enter),
-                TestEvent::ExpectNoSignal,
+                TestEvent::ExpectSignal(AppSignal::MenuKey('⏎')),
                 TestEvent::ReleaseKey(Key::Enter),
                 // Enter re-runs the traversal that produced the hints. This comes
                 // last on purpose: the traversal ends in a notification, whose
@@ -901,8 +901,25 @@ fn main() {
                 TestEvent::ReleaseKey(Key::KeyX),
                 TestEvent::ExpectMode(Mode::Menu(MenuScope::Scroll)),
                 TestEvent::ExpectMenuHidden(false),
-                TestEvent::ClearSignals,
-                // ... and backspace clears the prefix, hiding it again.
+                // ... and so do Enter and the non-shift modifiers.
+                TestEvent::PressKey(Key::AltLeft),
+                TestEvent::ExpectSignal(AppSignal::MenuKey('⌥')),
+                TestEvent::ReleaseKey(Key::AltLeft),
+                TestEvent::PressKey(Key::Tab),
+                TestEvent::ExpectSignal(AppSignal::MenuKey('⇥')),
+                TestEvent::ReleaseKey(Key::Tab),
+                TestEvent::PressKey(Key::Enter),
+                TestEvent::ExpectSignal(AppSignal::MenuKey('⏎')),
+                TestEvent::ReleaseKey(Key::Enter),
+                TestEvent::PressKey(Key::ControlLeft),
+                TestEvent::ExpectSignal(AppSignal::MenuKey('⌃')),
+                TestEvent::ReleaseKey(Key::ControlLeft),
+                TestEvent::PressKey(Key::MetaLeft),
+                TestEvent::ExpectSignal(AppSignal::MenuKey('⌘')),
+                TestEvent::ReleaseKey(Key::MetaLeft),
+                TestEvent::ExpectMode(Mode::Menu(MenuScope::Scroll)),
+                TestEvent::ExpectMenuHidden(false),
+                // Backspace clears the prefix, hiding it again.
                 TestEvent::PressKey(Key::Backspace),
                 TestEvent::ExpectSignal(AppSignal::MenuBackspace),
                 TestEvent::ReleaseKey(Key::Backspace),
