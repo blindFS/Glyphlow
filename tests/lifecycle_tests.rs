@@ -137,6 +137,49 @@ impl Scenario {
     }
 }
 
+/// `Debug` must leave the overlay in the menu state it was invoked from, so
+/// keys keep reaching the element menu instead of deactivating it.
+fn debug_keeps_element_menu(rt: &tokio::runtime::Runtime) {
+    println!("Running Scenario 35: Debug keeps the element menu active");
+
+    let state = Arc::new(Mutex::new(Mode::Menu(MenuScope::Dashboard)));
+    let key_state = Arc::new(Mutex::new(KeyState::default()));
+    let (tx, mut rx) = mpsc::channel(1);
+    let mut config = GlyphlowConfig::default();
+    config.workflows.push(WorkFlow {
+        display: "Debug".into(),
+        key: "ZD".into(),
+        starting_role: RoleOfInterest::Generic,
+        valid_app_ids: None,
+        actions: vec![WorkFlowAction::Debug],
+    });
+    let idx = config.workflows.len() - 1;
+    let key_listener = KeyListener::new(tx.clone(), &config);
+
+    let cache_file = std::env::temp_dir().join("glyphlow_test_tempfile_debug.md");
+    std::fs::File::create(&cache_file).unwrap();
+    let mut engine = AppEngine::new(
+        state.clone(),
+        key_state.clone(),
+        config,
+        cache_file.clone(),
+        tx,
+    );
+    // The harness has no live AX tree; the focused window sentinel is still an
+    // accessibility element, enough for a `Generic` selection.
+    engine.select_focused_window();
+
+    rt.block_on(engine.handle_signal(AppSignal::RunWorkFlow(idx)));
+    assert_eq!(*state.lock().unwrap(), Mode::Menu(MenuScope::Dashboard));
+
+    // A key after `Debug` must still reach the menu, not deactivate.
+    key_listener.key_down(Key::KeyA, &state, &key_state.lock().unwrap());
+    assert_eq!(rx.try_recv().unwrap(), AppSignal::MenuKey('A'));
+    assert_eq!(*state.lock().unwrap(), Mode::Menu(MenuScope::Dashboard));
+
+    let _ = std::fs::remove_file(cache_file);
+}
+
 fn main() {
     let _mtm = MainThreadMarker::new().expect("This test must run on the main thread");
 
@@ -992,6 +1035,7 @@ fn main() {
         .unwrap();
 
     rt.block_on(run_scenarios(scenarios));
+    debug_keeps_element_menu(&rt);
 
     println!("All lifecycle integration tests passed!");
 }
