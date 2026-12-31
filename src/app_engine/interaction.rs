@@ -167,7 +167,7 @@ impl AppEngine {
         let (x, y) = center;
         self.focus_on_element(element);
 
-        if self.last_app_window_info.is_electron
+        if self.front_window.is_electron
             || *role == RoleOfInterest::Cell
             || self.click_modifiers.is_active()
         {
@@ -195,7 +195,7 @@ impl AppEngine {
     pub(super) fn right_click_menu_on_element(&self, element: &AXUIElement, center: (f64, f64)) {
         let (x, y) = center;
 
-        if self.last_app_window_info.is_electron {
+        if self.front_window.is_electron {
             self.simulate_click(x, y, Button::Right);
         } else if let Err(e) = element.show_menu() {
             log::warn!("Failed to show menu on element: {e}");
@@ -406,10 +406,7 @@ impl AppEngine {
     /// Put the clipboard's text up for action, or warn when it is empty.
     pub(super) fn read_clipboard(&mut self) {
         if let Some(text) = text_from_clipboard() {
-            self.selected = Some(ElementOfInterest::pseudo(
-                None,
-                self.last_app_window_info.frame,
-            ));
+            self.selected = Some(ElementOfInterest::pseudo(None, self.front_window.frame));
             self.update_selected_text_and_show_menu(text);
         } else {
             self.notify_then_deactivate("No text found in clipboard.", Level::Warn);
@@ -426,7 +423,7 @@ impl AppEngine {
             .selected
             .as_ref()
             .map(|eoi| eoi.frame)
-            .unwrap_or(self.last_app_window_info.frame);
+            .unwrap_or(self.front_window.frame);
         screen_shot(&frame)
     }
 

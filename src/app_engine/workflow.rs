@@ -56,7 +56,7 @@ impl AppEngine {
     fn app_id_allows(&self, wf: &WorkFlow) -> bool {
         wf.valid_app_ids
             .as_ref()
-            .is_none_or(|ids| ids.is_empty() || ids.contains(&self.last_app_window_info.bundle_id))
+            .is_none_or(|ids| ids.is_empty() || ids.contains(&self.front_window.bundle_id))
     }
 
     /// Whether the current selection satisfies the workflow's `starting_role`.
@@ -88,7 +88,7 @@ impl AppEngine {
         if !self.app_id_allows(wf) {
             return Some(format!(
                 "Workflow `{name}` does not apply to `{}`",
-                self.last_app_window_info.bundle_id
+                self.front_window.bundle_id
             ));
         }
         if self.role_satisfied(wf) {
@@ -188,7 +188,7 @@ impl AppEngine {
         loop {
             // `OpenApp` activates on its own schedule, and a menu or popover can
             // change the front window between polls, so refresh every round.
-            if self.refresh_front_window_silent() && self.run_traversal(target.clone(), false) {
+            if self.refresh_front_window() && self.run_traversal(target.clone(), false) {
                 self.set_mode(Mode::Filtering(FilterMode::Generic));
                 return true;
             }
@@ -201,12 +201,6 @@ impl AppEngine {
 
     /// Run one workflow action and say what the queue does next.
     fn execute_workflow_action(&mut self, act: &WorkFlowAction) -> Flow {
-        // An earlier step may have moved the front window (`Press`, `KeyCombo`),
-        // so whatever works on the window has to look it up again.
-        if act.reads_front_window() {
-            self.refresh_front_window();
-        }
-
         let key_down = |kb: &KeyBinding| {
             for k in kb.keys.iter() {
                 let _ = monio::key_press(*k);
@@ -395,7 +389,7 @@ impl AppEngine {
                 }
             }
             WorkFlowAction::Debug => {
-                let mut info = element.inspect(&self.last_app_window_info.bundle_id);
+                let mut info = element.inspect(&self.front_window.bundle_id);
                 if let Some((x, y)) = pointer_position() {
                     info.push_styled("Mouse Pos", MenuStyle::Header)
                         .push(&format!(": x: {x}, y: {y}\n"));

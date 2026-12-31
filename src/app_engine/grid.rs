@@ -58,11 +58,14 @@ impl AppEngine {
         self.selected
             .as_ref()
             .filter(|s| s.role() == RoleOfInterest::Window)
-            .map_or(self.last_app_window_info.frame, |s| s.frame)
+            .map_or(self.front_window.frame, |s| s.frame)
     }
 
     pub(super) fn start_grid_session(&mut self, drag: bool) {
         let prev_mode = self.mode();
+        if self.refresh_front_window() {
+            self.draw_selection_frame();
+        }
         self.drawer.clear_menus();
         self.clear_grid();
 

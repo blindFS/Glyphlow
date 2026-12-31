@@ -155,7 +155,7 @@ impl AppEngine {
             .spawn()?;
         self.editing = target.map(|element| EditingSession {
             // WARN: The selected field is assumed to belong to the last focused app.
-            is_electron: self.last_app_window_info.is_electron,
+            is_electron: self.front_window.is_electron,
             element,
             synced_file: Some(text.into()),
         });

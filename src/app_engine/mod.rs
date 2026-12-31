@@ -70,7 +70,7 @@ pub struct AppEngine {
     pub(super) signal_sender: Sender<AppSignal>,
     /// Special treatment for Electron based apps.
     /// Like simulate mouse clicking instead of `element.press()`
-    pub(super) last_app_window_info: AppWindowInfo,
+    pub(super) front_window: AppWindowInfo,
     multi_selection: MultiSelection,
     pub(super) click_modifiers: ClickModifiers,
     /// Actions of a workflow that is waiting for the user to pick an element.
@@ -121,7 +121,7 @@ impl AppEngine {
             selected: None,
             editing: None,
             temp_file,
-            last_app_window_info: AppWindowInfo::default(overlay_frame),
+            front_window: AppWindowInfo::default(overlay_frame),
             multi_selection: MultiSelection::default(),
             click_modifiers: ClickModifiers::default(),
             pending_workflow_actions: VecDeque::new(),
@@ -207,7 +207,6 @@ impl AppEngine {
                     self.clear_cache();
                     self.draw_dashboard();
                 } else {
-                    self.refresh_front_window();
                     self.activate(self.target.clone());
                 }
             }

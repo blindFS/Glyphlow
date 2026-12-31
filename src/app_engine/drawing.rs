@@ -59,9 +59,19 @@ impl AppEngine {
         self.hint_boxes.drain(..).for_each(|hb| hb.free());
     }
 
+    /// Draw the selection outline: the picked element, or the focused window
+    /// when nothing is picked.
+    pub(super) fn draw_selection_frame(&self) {
+        let frame = self
+            .selected
+            .as_ref()
+            .map_or(self.front_window.frame, |eoi| eoi.frame);
+        self.drawer.draw_frame(&frame);
+    }
+
     pub(super) fn select(&mut self, eoi: ElementOfInterest) {
-        self.drawer.draw_frame(&eoi.frame);
         self.selected = Some(eoi);
+        self.draw_selection_frame();
     }
 
     /// The hint font: the configured one, or a smaller one when an in-place
@@ -231,8 +241,8 @@ impl AppEngine {
     /// Draw the dashboard, refreshing the focused window first: the workflows it
     /// offers are filtered by app, and its frame is drawn under the menu.
     pub(super) fn draw_dashboard(&mut self) {
-        if self.selected.is_none() {
-            self.refresh_front_window();
+        if self.selected.is_none() && self.refresh_front_window() {
+            self.draw_selection_frame();
         }
         self.show_menu(MenuScope::Dashboard, "");
     }
