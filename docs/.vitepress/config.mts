@@ -58,6 +58,7 @@ export default defineConfig({
       { text: 'Configuration', link: '/configuration/', activeMatch: '/configuration/' },
       { text: 'Workflows', link: '/workflows/', activeMatch: '/workflows/' },
       { text: 'CLI', link: '/cli', activeMatch: '/cli' },
+      { text: "What's new", link: '/whats-new', activeMatch: '^/whats-new' },
     ],
     sidebar: {
       '/guide/': [
@@ -105,6 +106,17 @@ export default defineConfig({
       ],
       '/reference/': referenceSidebar,
       '/cli': referenceSidebar,
+      '/whats-new': [
+        {
+          text: "What's new",
+          items: [
+            { text: 'v0.6.1', link: '/whats-new#v0-6-1' },
+            { text: 'v0.6.0', link: '/whats-new#v0-6-0' },
+            { text: 'v0.5.6', link: '/whats-new#v0-5-6' },
+            { text: 'v0.5.5', link: '/whats-new#v0-5-5' },
+          ],
+        },
+      ],
     },
     search: {
       provider: 'local',

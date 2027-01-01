@@ -88,10 +88,10 @@ a word in place.
 ### Multi-selection
 
 While picking text (the Text target, OCR, or the word picker), tap `Shift` to
-toggle multi-selection on. The first pick anchors a range; the second pick
-selects the text between both ends. Glyphlow assembles the passage across
-elements, so you can grab lyrics, logs, or a paragraph spread over several
-static-text nodes.
+toggle multi-selection on. The first pick anchors a range and stays outlined
+while you choose the second; the second pick selects the text between both ends.
+Glyphlow assembles the passage across elements, so you can grab lyrics, logs, or
+a paragraph spread over several static-text nodes.
 
 With multi-selection on and an anchor set, `Backspace` with an empty hint prefix
 cancels the anchor before closing anything else.
