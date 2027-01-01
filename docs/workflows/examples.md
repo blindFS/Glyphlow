@@ -13,8 +13,9 @@ Every recipe on this page is a complete `[[workflows]]` block you can paste into
 Defining any `[[workflows]]` replaces the eight built-in workflows entirely. If
 you want to keep some defaults, copy their definitions from
 [Default workflows](/reference/default-workflows) into the same file. Keys used
-here avoid the built-in menu keys (`T P S I M E O` in the dashboard, `C D S` in
-the Text menu, `O` in the Image menu).
+here avoid the default built-in menu keys (`T P S I M E O` in the dashboard,
+`C D S` in the Text menu, `O` in the Image menu; see
+[`menu`](/configuration/keys#built-in-menu-entries)).
 :::
 
 ## Writing tools
@@ -326,6 +327,25 @@ A common pair is a text action that transforms the selection (URL-encode,
 uppercase) followed by the built-in `C` Copy — the Text menu reopens after a
 non-empty stdout, so you just press `C`.
 
+## Remapping the built-in menu
+
+Every built-in row's key and label lives in `[menu]`. Set an entry to move or
+rename it; omitted entries keep their defaults:
+
+```toml
+[menu.press]
+key = "Q"
+label = "Click"
+
+[menu.scroll_bottom]
+key = "B"
+label = "Bottom"
+```
+
+Both `key` and `label` are required on an entry you set. Built-in rows resolve
+first, so moving `press` to `Q` frees `P` for a workflow or text action. See
+[Default menu entries](/reference/default-menu) for all sixteen entries.
+
 ## A real-world config
 
 The maintainer's own `config.toml`, edited only to strip Nerd Font glyphs from
@@ -501,12 +521,13 @@ What to notice in it:
   mixed with inline entries in the same workflow.
 - **`WaitFor = [{ role = "MenuItem" }, 1000]`** with no `title` matches any menu
   item, which turns the context menu into a hint picker.
-- **`electron_initial_wait_ms = 1000`** gives Electron-like apps a full second
-  to build their accessibility tree, and the `[apps."…"]` table relaxes
-  visibility checking to `Loosest` for one especially unreliable app.
+- **`electron_initial_wait_ms = 1000`** gives a newly launched Electron-like app
+  a full second to build its accessibility tree before Glyphlow's first
+  traversal of it, and the `[apps."…"]` table relaxes visibility checking to
+  `Loosest` for one especially unreliable app.
 - **`zed --wait`** keeps the editor process alive until the window closes, so
   the overlay stays up while you edit.
-- **`hide_scrolling_menu = true`** draws nothing for scroll bars, but the
-  `J` / `K` / `I` / `D` / `GG` keys still scroll.
+- **`hide_scrolling_menu = true`** hides the Scroll menu, but the `J` / `K` /
+  `I` / `D` / `GG` keys still scroll, and error messages still appear.
 - **`actions = ["Focus", "SelectTextPiece"]`** uses an older alias of `Select`;
   `"Select"` is the canonical spelling.

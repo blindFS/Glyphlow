@@ -48,17 +48,19 @@ what is currently on disk, even before the server has been restarted.
 
 - Top-level options (`scroll_distance`, `hint_keys`, …) must appear **before the
   first `[table]` header**. Anything after a header belongs to that table.
-- Single-instance tables use `[name]`: `[global_trigger_key]`, `[theme]`,
-  `[grid]`, `[editor]`.
+- Single-instance tables use `[name]`: `[global_trigger_key]`, `[menu]`,
+  `[theme]`, `[grid]`, `[editor]`.
 - Lists of tables use double brackets: `[[workflows]]`, `[[text_actions]]`.
 - Quote keys that contain dots: `[apps."com.apple.Safari"]`.
 - Unknown keys are ignored rather than rejected, so a typo silently keeps the
   default. For example, `electron_intial_wait_ms = 1000` parses without any
   error and leaves the real `electron_initial_wait_ms` at `100`. Check the
   exact spelling against these pages.
-- Every top-level option has a default; a partial file is valid. Omitting
-  `[[workflows]]` entirely keeps the built-in workflows, but defining **any**
-  `[[workflows]]` replaces the whole default list. See
+- Every top-level option has a default; a partial file is valid. Entries you do
+  define must be complete, though: each `[menu.<entry>]` needs both `key` and
+  `label`, and each `[editor]` / `[[text_actions]]` needs all four fields.
+  Omitting `[[workflows]]` entirely keeps the built-in workflows, but defining
+  **any** `[[workflows]]` replaces the whole default list. See
   [Replacing the defaults](/workflows/#replacing-the-defaults).
 
 ## Complete example
@@ -83,6 +85,11 @@ hint_keys = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
 [global_trigger_key]
 keys = "ALT + G"
+
+[menu.press]
+# Move and rename the dashboard's Press row; omitted entries keep their defaults
+key = "Q"
+label = "Click"
 
 [theme]
 hint_font = "Andale Mono:14"
@@ -165,8 +172,10 @@ scroll_distance = 0.1
 | :--- | :--- |
 | [General options](/configuration/general) | Scroll distance, thresholds, OCR, dictionaries, visibility checking |
 | [Theme](/configuration/theme) | Fonts, colors, frame colors, animation |
-| [Keys & hint labels](/configuration/keys) | Global trigger, `hint_keys`, menu keys and chords |
+| [Keys & hint labels](/configuration/keys) | Global trigger, `menu`, `hint_keys`, menu keys and chords |
 | [Grid](/configuration/grid) | Recursive grid size, labels, colors |
 | [Text actions & editor](/configuration/text-actions) | `[[text_actions]]` and `[editor]` |
 | [Per-app overrides](/configuration/app-overrides) | `[apps."bundle.id"]` |
-| [Default theme](/reference/default-theme) | Every theme field with its default |
+| [Default theme](/reference/default-theme) | Every theme and grid field with its default |
+| [Default menu entries](/reference/default-menu) | Every built-in menu row's key and label |
+| [Default workflows](/reference/default-workflows) | The eight built-in workflows |

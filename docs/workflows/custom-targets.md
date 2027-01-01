@@ -75,7 +75,9 @@ focused window:
 
 Matched elements are tagged `CustomTarget`; the workflow's next actions act on
 the matched element (for example `"Press"` presses it, `"Debug"` prints its
-attributes).
+attributes). A `CustomTarget` match bypasses `element_min_width` /
+`element_min_height` as long as its frame is non-zero-sized, so small menu
+items and icon buttons are still found.
 
 ## Timing
 

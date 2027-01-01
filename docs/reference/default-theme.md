@@ -69,3 +69,10 @@ badge_fg_color = "#111726ff"
 ```
 
 See [Grid](/configuration/grid).
+
+## Default menu entries
+
+The built-in menu rows have their own defaults under `[menu]`, separate from
+`[theme]` and `[grid]`. See
+[Default menu entries](/reference/default-menu) for the full key and label
+table and a copyable default block.

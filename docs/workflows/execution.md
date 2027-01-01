@@ -51,8 +51,10 @@ Steps that change what happens next on their own:
   that menu interaction finishes (for example after Copy, or after another
   workflow picked from that menu replaces the queue).
 - **Terminal steps:** `Debug`, `GlyphlowMenu`, and `ReadClipboard` stop the
-  workflow immediately; nothing after them runs. `ScreenShot` continues, and its
-  message is shown only if nothing else runs after it.
+  workflow immediately; nothing after them runs. `Debug` and `GlyphlowMenu`
+  leave Glyphlow in the element-menu state; `Debug` also shows its
+  notification. `ScreenShot` continues, and its message is shown only if
+  nothing else runs after it.
 
 ## Selection requirements
 
@@ -80,11 +82,14 @@ Workflow notifications use the same overlay as everything else:
 | Trace / Info | "Done", "Screenshot copied to clipboard.", "Copied to clipboard." | 1 s |
 | Warn | "WaitFor timed out after N ms.", "No relevant UI elements found.", "No text found in clipboard." | 2 s |
 | Error | Invalid regex, spawn failures, invalid URL, role/app mismatch from the CLI | 2 s |
-| Debug | `Debug` action output | 5 s, or any key |
+| Debug | `Debug` action output | 5 s |
 
-After a workflow-ending notification, Glyphlow enters a "wait and deactivate"
-state: **any key** dismisses the overlay at once, otherwise it closes when the
-notification times out. During that time other keys do not reach the app.
+After a workflow-ending error or warning notification, Glyphlow enters a "wait
+and deactivate" state: **any key** dismisses the overlay at once, otherwise it
+closes when the notification times out. During that time other keys do not
+reach the app. `Debug` and `GlyphlowMenu` are the exceptions: they leave the
+element menu active, so keys keep reaching the menu instead of dismissing the
+overlay. A `Debug` notification still clears after five seconds.
 
 ## Held keys and `Repeat`
 
@@ -122,11 +127,12 @@ Errors are reported as error notifications and stop the workflow:
 
 | Error | Cause |
 | :--- | :--- |
-| `Invalid regex in SearchFor target: …` | A `label`, `value`, `title`, or `description` pattern does not compile |
+| `Invalid regex in SearchFor target: …` / `Invalid regex in WaitFor target: …` | A `label`, `value`, `title`, or `description` pattern does not compile |
 | `WaitFor timed out after N ms.` | No match before the deadline |
 | `No relevant UI elements found.` | A `SearchFor` or `Activate` traversal found nothing |
 | `Running a workflow action with no element selected. …` | An element action ran against nothing |
 | `Running a workflow action with no accessibility element. …` | An element action ran against a pseudo selection |
+| `Cannot read the pointer position for …` | A click action ran with no selection and the pointer position could not be read |
 | `No app with bundle id \`…\`` | `OpenApp` with an unknown bundle id |
 | `Not a URL \`…\`` / `Invalid URL …` / `No app can open …` | `OpenUrl` normalization or opening failed |
 | `Workflow \`…\` does not apply to \`…\`` | CLI run in an app excluded by `valid_app_ids` |

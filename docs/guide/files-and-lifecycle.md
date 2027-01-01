@@ -57,7 +57,7 @@ at startup, not every change can be applied live:
 | `[[text_actions]]` `command`, `args`, `display` (keys unchanged) | Applied live |
 | `[[workflows]]` keys (any change to the sequence of keys, including count or order) | Whole `workflows` list kept at the old value; restart notification |
 | `[[workflows]]` `display`, `starting_role`, `valid_app_ids`, `actions` (keys unchanged) | Applied live |
-| Theme, grid, general options, `hint_keys`, `apps`, `ocr_languages`, … | Applied live with **"Configuration reloaded"** |
+| Theme, grid, `menu`, general options, `hint_keys`, `apps`, `ocr_languages`, … | Applied live with **"Configuration reloaded"** |
 
 Notes:
 

@@ -285,8 +285,10 @@ actions = ["GoParent", "GlyphlowMenu"]
 ```
 
 Use `["GoParent", "Debug"]` instead to print the parent's attributes, or chain
-`GoParent` steps to climb several levels. For raw trees, the `E` target
-(`ChildElement`, the Element Explorer) is the interactive alternative.
+`GoParent` steps to climb several levels. `Debug` keeps Glyphlow in the
+element-menu state, so you can also step parents and re-run it key by key. For
+raw trees, the `E` target (`ChildElement`, the Element Explorer) is the
+interactive alternative.
 
 **Inspect before building** — `"Debug"` on any picked element prints its role,
 subrole, title, label, description, value, position, and size. Put a workflow
@@ -308,7 +310,8 @@ Some actions end the workflow on purpose; they belong last.
   Image, Scroll, or Dashboard) and discards the rest of the queue.
 - **`ReadClipboard`** turns clipboard text into a pseudo selection and opens the
   Text menu; with no text on the clipboard it warns and closes.
-- **`Debug`** shows its notification and stops.
+- **`Debug`** shows its notification, stops the workflow, and leaves the
+  element menu active so you can keep inspecting key by key.
 - **`ScreenShot`** continues the queue; its "Screenshot copied to clipboard."
   message is announced only if nothing runs after it.
 
@@ -346,8 +349,9 @@ second key runs one. This keeps a large config easy to remember.
 Rules to keep in mind:
 
 - The prefix letter must not itself be an exact row in the same menu — a
-  built-in, a text action, the editor, or an earlier workflow. If it is, that
-  row fires immediately and the longer keys can never be typed.
+  built-in (see [`menu`](/configuration/keys#built-in-menu-entries)), a
+  text action, the editor, or an earlier workflow. If it is, that row fires
+  immediately and the longer keys can never be typed.
 - Workflows are only offered when their `starting_role` and `valid_app_ids`
   match the current selection and app, so the same single-letter key can be
   reused by workflows that never appear in the same menu (for example `C` for

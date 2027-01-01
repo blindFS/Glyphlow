@@ -173,7 +173,7 @@ async function copy(text: string, flag: typeof copiedInstall) {
           <div class="gl-hero-copy">
             <div class="gl-eyebrow">
               <span class="gl-pulse-dot"></span>
-              macOS · v0.6.0 · MIT
+              macOS · v0.6.1 · MIT
             </div>
 
             <h1>
@@ -627,8 +627,9 @@ async function copy(text: string, flag: typeof copiedInstall) {
                 <span>Home row or full alphabet</span>
               </div>
               <p>
-                Use all 26 letters or a compact home-row alphabet. Menu entries can have
-                multi-key chords, and the global trigger is fully rebindable.
+                Use all 26 letters or a compact home-row alphabet. Built-in menu keys
+                and labels are remappable, chords are supported, and the global trigger
+                is fully rebindable.
               </p>
               <div class="gl-keycaps" aria-label="Home row hint keys">
                 <span v-for="key in ['A', 'S', 'D', 'F', 'J', 'K', 'L', ';']" :key="key">{{ key }}</span>

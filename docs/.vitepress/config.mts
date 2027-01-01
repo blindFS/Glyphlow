@@ -10,6 +10,7 @@ const referenceSidebar = [
       { text: 'Command-line interface', link: '/cli' },
       { text: 'Default workflows', link: '/reference/default-workflows' },
       { text: 'Default theme', link: '/reference/default-theme' },
+      { text: 'Default menu entries', link: '/reference/default-menu' },
     ],
   },
 ]

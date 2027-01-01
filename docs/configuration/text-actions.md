@@ -13,9 +13,10 @@ Two features extend what you can do with text after picking it:
   editor and have saves written back to the field.
 
 Both appear in the **Text** menu (the editor also gets a row in the dashboard),
-after the built-in `C` Copy, `D` Dictionary, and `S` Split rows. Their keys are
-plain menu keys: uppercase letters, digits, or punctuation, and they must not
-collide with a built-in key or start with one. See
+after the built-in `C` Copy, `D` Dictionary, and `S` Split rows (their default
+keys; see [`[menu]`](/configuration/keys#built-in-menu-entries)). Their
+keys are plain menu keys: uppercase letters, digits, or punctuation, and they
+must not collide with a built-in key or start with one. See
 [Menu keys and chords](/configuration/keys#menu-keys-and-chords).
 
 ## Text actions
@@ -293,7 +294,8 @@ args = ["new-window", "-t", "dev", "nvim {glyphlow_temp_file}"]
 ```
 
 ::: tip Choosing a key
-In the Text menu, `C`, `D`, and `S` are taken by Copy, Dictionary, and Split,
-and in the dashboard `T`, `P`, `S`, `I`, `M`, `E`, and `O` are built in. `V` is
-the conventional choice for the editor and does not collide with either.
+By default, in the Text menu `C`, `D`, and `S` are taken by Copy, Dictionary,
+and Split, and in the dashboard `T`, `P`, `S`, `I`, `M`, `E`, and `O` are built
+in (you can remap any of them under [`[menu]`](/configuration/keys#built-in-menu-entries)).
+`V` is the conventional choice for the editor and does not collide with either.
 :::

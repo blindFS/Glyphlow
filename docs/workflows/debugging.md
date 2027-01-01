@@ -30,7 +30,9 @@ does it have?" If it is not there, no threshold or workflow will find it.
 ## The `Debug` action
 
 `Debug` prints everything Glyphlow knows about the selected element as a
-notification that stays until you press a key:
+notification and leaves Glyphlow in the element-menu state, so menu keys keep
+working. You can inspect, step to the parent with `GoParent` + `GlyphlowMenu`,
+and `Debug` again; the notification clears after five seconds:
 
 ```text
 App Bundle ID: com.apple.Safari
@@ -147,7 +149,7 @@ being hidden by an earlier row.
 | Symptom | Likely cause and fix |
 | :--- | :--- |
 | Workflow does not appear in the menu | `starting_role` is not satisfied by the current selection (for example a workflow needing `TextField` while a static label is selected), or the focused app is not in `valid_app_ids`. Check the selection's role with the `Debug` action. |
-| Key does nothing in the menu | The key is shadowed by a built-in (`T P S I M E O` in the dashboard, `C D S` in Text, `O` in Image), or starts with such a key (for example `CV`), or a letter is lowercase in the config. |
+| Key does nothing in the menu | The key is shadowed by a built-in (by default `T P S I M E O` in the dashboard, `C D S` in Text, `O` in Image; see [`menu`](/configuration/keys#built-in-menu-entries)), or starts with such a key (for example `CV`), or a letter is lowercase in the config. |
 | `Wrong key sequence` appears | The key completed no row. This usually means a key prefix that only partially matches, or a workflow that failed validation when invoked programmatically. |
 | Workflow ran but `WaitFor` timed out | The menu item title differs (localized or changed), the menu did not open (try `ShowMenu` on a different role), or 1000 ms is too short — raise it to 2000–3000. Inspect the real title with the menu-item recipe above. |
 | `SearchFor` / `WaitFor` matches too many items | Narrow with `title`, `label`, or `action`; anchors like `$` or `^…$` help. Several matches become hints and pause the queue, which may look like "nothing happened". |

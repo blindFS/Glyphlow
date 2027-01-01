@@ -11,8 +11,10 @@ running.
 ## The dashboard
 
 Press the global trigger (`Option + G` by default) to open the dashboard. It
-lists built-in targets first, then your configured editor, text actions (only in
-the Text menu), and workflows that are valid for the current selection and app.
+lists built-in targets first, then text actions (only in the Text menu), your
+configured editor, and workflows that are valid for the current selection and
+app. The built-in keys and labels below are the defaults; every one can be
+changed under [`[menu]`](/configuration/keys#built-in-menu-entries).
 
 | Key | Row | What it does |
 | :--- | :--- | :--- |
@@ -23,7 +25,7 @@ the Text menu), and workflows that are valid for the current selection and app.
 | `M` | Image | Finds images. Picking opens the Image menu. |
 | `E` | Element Explorer | Walks the raw accessibility tree, including elements normal targets skip. Picking a hint drills into that element's children. `Backspace` moves back up; `Enter` returns to the dashboard. Useful for debugging. |
 | `O` | Image OCR | Runs VisionKit OCR on the selected image, or on the focused window when nothing is selected. OCR results become text hints. |
-| `V` | Editor | Only shown when `[editor]` is configured. Picks an input field, reads its full value, and opens it in your external editor. |
+| `V` | Editor | Only shown when `[editor]` is configured; `V` is the key set in `[editor].key`. Picks an input field, reads its full value, and opens it in your external editor. |
 
 Below those rows you may also see `[` Press, `]` Menu, `G` Grid Click, `R`
 ScreenShot, `C` Read Clipboard, and any workflows you configured.
@@ -41,10 +43,11 @@ ScreenShot, `C` Read Clipboard, and any workflows you configured.
 - Keys that reach no row are ignored, so a typo does not close the menu.
 
 ::: warning
-Built-in rows are resolved before text actions, the editor, and workflows. In the
-**Text** menu, for example, `C`, `D`, and `S` always mean Copy, Dictionary, and
-Split. A workflow or text action whose key is `C`, or starts with `C` (such as
-`CV`), can never be reached in that menu. See
+Built-in rows are resolved before text actions, the editor, and workflows. With
+the default keybindings in the **Text** menu, for example, `C`, `D`, and `S`
+always mean Copy, Dictionary, and Split. A workflow or text action whose key is
+`C`, or starts with `C` (such as `CV`), can never be reached in that menu unless
+you move the built-in key. See
 [Keys & hint labels](/configuration/keys#menu-keys-and-chords).
 :::
 
@@ -76,7 +79,8 @@ a word in place.
 - `Enter` finishes the search and returns to hint filtering with the search
   still applied.
 - `Backspace` deletes one character; with an empty query it leaves search mode.
-- `Esc` closes the overlay.
+- `Esc` closes the overlay. Modifier keys are ignored while typing a query, so
+  `Cmd` or `Ctrl` combos do not insert stray characters or spaces.
 - Search and hint prefixes combine, so you can search for "save" and then type
   a hint letter to narrow further. Once a search is finished and the hint prefix
   is empty, a single remaining hint is picked automatically.
@@ -137,7 +141,8 @@ scroll keys still work.
   injected into their arguments. If a command writes to stdout, that output
   becomes the new selection and the Text menu reopens so you can chain another
   action. See [Text actions & editor](/configuration/text-actions).
-- **Editor (`V`)** opens the selected text in your configured editor. See
+- **Editor** (the key you set in `[editor]`, `V` in the examples) opens the
+  selected text in your configured editor. See
   [External editor](/configuration/text-actions#external-editor).
 
 ## The recursive grid
@@ -193,4 +198,4 @@ editor with nothing to write back to.
 | Searching | Type to filter, `Enter` to apply, `Esc` to close, `Backspace` on empty search to leave search |
 | Multi-selection | Tap `Shift` to toggle; pick first and last item; `Backspace` on empty prefix cancels the anchor |
 | Grid | Cell key to narrow, `Enter` to accept, `Backspace` to widen, `Esc` to cancel, modifiers for the click |
-| Notifications | Any key dismisses the overlay |
+| Notifications | Any key dismisses workflow-ending notifications; the `Debug` notification clears after 5 s and leaves the element menu active |

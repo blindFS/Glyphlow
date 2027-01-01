@@ -61,16 +61,18 @@ A plain string matched against characters typed while a menu is open:
 - Digits and punctuation work (`"9"`, `"]"`, `"["`, `"-"`, `"."`).
 - Multi-character chords work by prefix: `"PR"`, `"GG"`, `"XQ"`.
 - `Space` is not usable (it closes the menu); avoid bare modifiers.
-- An exact match on an earlier row wins immediately. Built-in rows come first,
-  then text actions, then the editor, then workflows in config order. If two
-  workflows share a key, the first one in the file wins.
+- An exact match on an earlier row wins immediately. Built-in rows come first
+  (their keys are configurable under
+  [`[menu]`](/configuration/keys#built-in-menu-entries)), then text
+  actions, then the editor, then workflows in config order. If two workflows
+  share a key, the first one in the file wins.
 
 ```toml
 key = "PR"   # typing P then R runs it; P alone waits for more input
 ```
 
 See [Menu keys and chords](/configuration/keys#menu-keys-and-chords) for the
-complete resolution rules and the list of built-in keys to avoid.
+complete resolution rules and the default built-in keys to avoid.
 
 ### `starting_role`
 

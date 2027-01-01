@@ -39,7 +39,7 @@ how actions fit together in practice, see [Action combos](/workflows/combos).
 | [`Select`](#select) | `"Select"` | AX element | continues |
 | [`ShowMenu`](#showmenu) | `"ShowMenu"` | AX element | continues |
 | [`GoParent`](#goparent) | `"GoParent"` | AX element | continues |
-| [`Debug`](#debug) | `"Debug"` | AX element | stops; waits for a key |
+| [`Debug`](#debug) | `"Debug"` | AX element | stops; stays in the element menu |
 | [`KeyCombo`](#keycombo-keydown-keyup) | `{ KeyCombo = { keys = "CTRL + C" } }` | nothing | continues |
 | [`KeyDown`](#keycombo-keydown-keyup) | `{ KeyDown = { keys = "SHIFT" } }` | nothing | continues (holds keys) |
 | [`KeyUp`](#keycombo-keydown-keyup) | `{ KeyUp = { keys = "SHIFT" } }` | nothing | continues (releases keys) |
@@ -102,7 +102,8 @@ read, an error is shown and the workflow stops.
 - Sticky click modifiers active from hint picking or the grid are held around
   the click and then reset.
 - `Click` uses the active click button (left by default; right if `Tab` was
-  toggled), while `RightClick` and `MiddleClick` always use that button.
+  toggled), while `RightClick` and `MiddleClick` always use the right and
+  middle button respectively.
 - Each click draws a ripple when animation is enabled.
 
 `Click` is how grid workflows click where the grid settled, and how a
@@ -207,8 +208,11 @@ no parent. Requires an AX element.
 
 Shows a debug notification with the element's `App Bundle ID`, `Role`, optional
 `Subrole`, `Pos`, `Size`, `Children num`, `Title`, `Label`, `Description`, and
-`Value`, plus the current `Mouse Pos`. The notification stays until any key is
-pressed (or five seconds pass). The workflow stops here.
+`Value`, plus the current `Mouse Pos`. Glyphlow stays in the element-menu state
+while the notification clears after five seconds, so menu keys keep working —
+you can step to the parent with `GoParent` + `GlyphlowMenu` and run `Debug`
+again. The workflow stops here (the rest of the queue is discarded), like
+`GlyphlowMenu`.
 
 Requires an AX element.
 

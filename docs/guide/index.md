@@ -65,7 +65,7 @@ time.
 
 - **Lightweight by construction.** One native binary, no runtime to install, no
   helper daemon beyond the single process that waits for the trigger, and no
-  dependency tree to maintain. It leaves exactly three things on disk — a config
+  dependency tree to maintain. It leaves only three files of its own — a config
   file, a temp file, a Unix socket — and reads your apps through the
   accessibility APIs macOS already ships.
 - **Responsive, not busy.** Nothing reads the accessibility tree until you

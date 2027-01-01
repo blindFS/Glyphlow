@@ -34,8 +34,9 @@ There are three entry points:
 1. **From a menu by key.** After a pick, or from the dashboard, Glyphlow lists
    every configured workflow that is valid for the current selection and app.
    Type its `key` to run it. Workflows appear after built-in rows, text actions,
-   and the editor row, so built-in keys always win — see
-   [Menu keys and chords](/configuration/keys#menu-keys-and-chords).
+   and the editor row, so built-in keys win by default (their keys are
+   configurable under [`[menu]`](/configuration/keys#built-in-menu-entries)) —
+   see [Menu keys and chords](/configuration/keys#menu-keys-and-chords).
 2. **From `glyphlow-cli workflow run <name>`.** The name is matched
    case-insensitively as a substring of `display`; the first matching workflow
    runs. The server starts from the focused window. If only the starting role

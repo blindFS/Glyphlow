@@ -46,6 +46,7 @@ is granted, and `config.toml` parses. Then find the symptom below.
 - **Need a restart?** Changing the trigger key, editor key, text action keys, or
   workflow keys (including adding/removing workflows) triggers the notification
   "Restart the app to apply full changes". Run `brew services restart glyphlow`.
+  Built-in menu keys and labels under `[menu]` apply live.
 - **Parse error?** A notification beginning `Failed to parse config file, using
   default config instead. Error: …` names the TOML problem, and the previous
   config stays active. Run `glyphlow-cli workflow list` to see the parse error in
@@ -64,6 +65,7 @@ Common parse errors and what they mean:
 | `Failed to find font with name …` | Use an installed macOS font name. |
 | `missing field \`command\`` / `\`args\`` / `\`display\`` / `\`key\`` | `[[text_actions]]` and `[editor]` require all four fields. |
 | `missing field \`actions\`` / `\`display\`` / `\`key\`` | Every `[[workflows]]` requires these. |
+| `missing field \`key\`` / `\`label\`` | Each `[menu.<entry>]` table requires both `key` and `label`; omit the table to keep its default. |
 | `unknown variant …` | Check the spelling of `starting_role`, an action name, or `Activate` target. |
 
 ## A workflow or key does not fire
@@ -79,8 +81,9 @@ been loaded because a restart is pending.
   Element Explorer (`E`).
 - Tune `visibility_checking_level` and the minimum sizes, globally or in
   [`[apps."bundle.id"]`](/configuration/app-overrides).
-- In Electron-like apps the first activation after switching may come up empty;
-  raise `electron_initial_wait_ms` (for example `300`).
+- The first traversal of a newly launched Electron-like app may come up empty;
+  raise `electron_initial_wait_ms` (for example `300`). The wait runs once per
+  app process, just before the first accessibility traversal.
 - Some content is a rendered canvas or image with no text nodes; use Image OCR
   (`O`) or the `ocr` CLI kind instead.
 

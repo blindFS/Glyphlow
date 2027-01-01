@@ -81,6 +81,10 @@ If Accessibility is not granted, the server logs
 4. After picking, use the menu that appears. For text, `C` copies, `D` opens the
    dictionary, and `S` splits the text into word hints.
 
+These are the default built-in keys; every built-in row's key and label can be
+remapped under [`[menu]`](/configuration/keys#built-in-menu-entries) (see
+[Default menu entries](/reference/default-menu)).
+
 On first launch Glyphlow writes a complete default configuration file to:
 
 ```text

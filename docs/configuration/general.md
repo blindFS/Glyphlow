@@ -23,12 +23,14 @@ also be overridden in [`[apps."bundle.id"]`](/configuration/app-overrides).
 | `electron_initial_wait_ms` | integer | `100` | no | Startup delay for Electron-like apps |
 | `hint_keys` | string | `"ABCDEFGHIJKLMNOPQRSTUVWXYZ"` | no | Alphabet used for hint labels |
 | `global_trigger_key` | table | `ALT + G` | no | Hotkey that opens the dashboard |
+| `menu` | table | built-in entries | no | Keys and labels of the built-in menu rows |
 | `text_actions` | array of tables | `[]` | no | Custom Text-menu commands |
 | `editor` | table | none | no | External editor command |
 | `workflows` | array of tables | built-ins | no | Custom workflows |
 | `apps` | table | `{}` | — | Per-app overrides |
 
-Keys with their own pages: [`global_trigger_key` and `hint_keys`](/configuration/keys),
+Keys with their own pages:
+[`global_trigger_key`, `menu`, and `hint_keys`](/configuration/keys),
 [`text_actions` and `editor`](/configuration/text-actions),
 [`workflows`](/workflows/), [`apps`](/configuration/app-overrides), and the
 theme table at [Theme](/configuration/theme).
@@ -47,17 +49,19 @@ How far one scroll action moves:
   it is the fraction of the element's height turned into synthetic wheel events,
   with a minimum of 1 pixel.
 
-In the Scroll menu, `I` multiplies the live value by 1.5 and `D` divides it by
-1.5, so you can adjust the step interactively. The adjustment is not written
-back to the config file.
+In the Scroll menu, the default `I` multiplies the live value by 1.5 and `D`
+divides it by 1.5, so you can adjust the step interactively. The adjustment is
+not written back to the config file. Both keys are configurable under
+[`[menu]`](/configuration/keys#built-in-menu-entries).
 
 ### `hide_scrolling_menu`
 
 Default: `false`.
 
-When `true`, the Scroll menu is not drawn, but its keys (`J`, `K`, `I`, `D`,
-`GG`, `Shift+G`) still work. Useful if you only use scroll bars to scroll and do
-not want the overlay in the way.
+When `true`, the Scroll menu is not drawn, but its keys (by default `J`, `K`,
+`I`, `D`, `GG`, `Shift+G`) still work, and error messages such as
+"Wrong key sequence" still appear. Useful if you only use scroll bars to scroll
+and do not want the overlay in the way.
 
 ## Element detection
 
@@ -72,12 +76,13 @@ Elements narrower or shorter than this are skipped. The check is deliberately
 skipped for:
 
 - generic elements, scroll bars, and check boxes,
-- text fields are kept even when empty, as long as they meet the minimum size,
-- elements that carry text context skip the size check when the text is
-  non-empty (small text stays pickable).
+- elements matched by a `CustomTarget` search (`SearchFor` / `WaitFor`), as long
+  as their frame is not zero-sized.
 
-Text that is empty, or consists only of whitespace and ASCII punctuation, is
-dropped.
+Text fields are kept even when empty, but still have to meet the minimum size.
+Other elements that carry a text context are checked for text first: empty text,
+or text that is only whitespace and ASCII punctuation, is dropped; the rest
+still have to meet the minimum size.
 
 ### `image_min_size`
 
@@ -118,11 +123,13 @@ trees (Safari, Electron content) where off-screen or clipped nodes leak in;
 Default: `100`.
 
 When the focused app is Electron-like — Electron, Chrome, Chromium, Edge, Brave,
-Avalonia, or Qt (detected from frameworks in `Contents/Frameworks`) — and its
-process id just changed, Glyphlow touches its accessibility tree and waits this
-many milliseconds before reading windows. This gives the app time to bootstrap
-its UI tree (Discord is the canonical example). Increase it if the first
-activation after switching to such an app comes up empty.
+Avalonia, or Qt (detected from frameworks in `Contents/Frameworks`) — Glyphlow
+touches the app's accessibility tree and waits this many milliseconds just
+before its **first** traversal of that app process. The wait happens once per
+process (tracked by pid and launch date): switching back to an app that was
+already traversed does not wait again. This gives the app time to bootstrap its
+UI tree (Discord is the canonical example). Increase it if the first activation
+of a newly launched app comes up empty.
 
 Electron-like apps also get a few other accommodations: `Press` and `ShowMenu`
 use synthetic clicks instead of accessibility actions, and covered-element
@@ -159,5 +166,5 @@ dictionaries = ["牛津英汉汉英词典", "New Oxford American Dictionary"]
 ## What is *not* per-app
 
 Only the fields listed as *per-app* above can appear in `[apps."bundle.id"]`.
-Theme, keys, workflows, text actions, OCR languages, dictionaries, grid, and
-`hide_scrolling_menu` are global.
+Theme, `menu`, keys, workflows, text actions, OCR languages, dictionaries,
+grid, and `hide_scrolling_menu` are global.

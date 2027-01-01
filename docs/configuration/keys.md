@@ -1,6 +1,6 @@
 ---
 title: Keys & hint labels
-description: The global trigger, hint_keys alphabet, menu key resolution, and key binding names used by workflow actions.
+description: The global trigger, built-in menu keys and labels, hint_keys alphabet, and key binding names used by workflow actions.
 ---
 
 # Keys & hint labels
@@ -110,7 +110,8 @@ and rows are filtered by `key.starts_with(prefix)`.
 
 Rows are collected in this order:
 
-1. Built-in rows of the menu scope.
+1. Built-in rows of the menu scope, configured by
+   [`[menu]`](#built-in-menu-entries).
 2. Configured `[[text_actions]]` (Text menu only).
 3. The configured `[editor]` (Dashboard and Text menus only).
 4. Configured `[[workflows]]` that are valid for the current selection and app
@@ -128,24 +129,48 @@ Resolution rules:
   (and in the dictionary view, returns to the Text menu).
 - `Esc` or `Space` closes the overlay.
 
-### Built-in keys per menu
+### Built-in menu entries
 
-| Menu | Built-in keys |
+The built-in menu rows come from the `[menu]` table. Each entry has a `key` and
+a `label`:
+
+```toml
+[menu.press]
+key = "Q"
+label = "Click"
+```
+
+Setting an entry replaces both fields; omitted entries keep their defaults.
+Both `key` and `label` are required when an entry is set — a partial
+`[menu.press]` fails parsing with `missing field …`. Keys are not normalized:
+use uppercase letters, digits, and punctuation, with multi-character chords
+matched by prefix (a lowercase key simply never matches). Labels are free-form
+strings; Nerd Font glyphs are allowed. `image_ocr` is shared by the Dashboard
+and Image menus, and changes apply live. The full copyable default block is on
+[Default menu entries](/reference/default-menu).
+
+| Menu | Field → action (default key / default label) |
 | :--- | :--- |
-| Dashboard | `T` Text, `P` Press, `S` ScrollBar, `I` Input, `M` Image, `E` Element Explorer, `O` Image OCR |
-| Text | `C` Copy, `D` Dictionary, `S` Split |
-| Image | `O` Image OCR |
-| Scroll | `J`, `K`, `I`, `D`, `GG`, `Shift+G` |
+| Dashboard | `text` → Text (`T` / `󰦨 Text`), `press` → Press (`P` / `󰳽 Press`), `scroll_bar` → ScrollBar (`S` / `󱕒 ScrollBar`), `input` → Input (`I` / `󰊄 Input`), `image` → Image (`M` / `󰋩 Image`), `element_explorer` → Element Explorer (`E` / `󰙅 Element Explorer`), `image_ocr` → Image OCR (`O` / `󱄺 Image OCR`) |
+| Text | `copy` → Copy (`C` / `⮺ Copy`), `dictionary` → Dictionary (`D` / `◫ Dictionary`), `split` → Split (`S` / `󰃻 Split`) |
+| Image | `image_ocr` → Image OCR (`O` / `󱄺 Image OCR`) |
+| Scroll | `scroll_down` → Down/Right (`J` / `> Down/Right`), `scroll_up` → Up/Left (`K` / `< Up/Left`), `scroll_increase` → Distance Increase (`I` / `+ Distance Increase`), `scroll_decrease` → Distance Decrease (`D` / `- Distance Decrease`), `scroll_top` → Top (`GG` / `󰢦 Top`), `scroll_bottom` → Bottom (`󰘶G` / `󰢢 Bottom`) |
 
-Because built-ins come first and exact matches fire immediately, in the Text
-menu `C`, `D`, and `S` always mean Copy, Dictionary, and Split. A workflow or
-text action keyed `C` is shadowed, and one keyed `CV` or `CD` can never be
-typed because the first `C` already fires Copy. The same applies to Dashboard
-built-ins: a workflow keyed `G` is fine (no built-in `G`), while a workflow
-keyed `GE` is unreachable because `G` completes first if such a row exists.
+`scroll_bottom` defaults to `"󰘶G"` because tapping Shift while a menu is open
+types the internal `󰘶` glyph, so the row works as `Shift` then `G`. To use an
+ordinary key instead, set its `key`, for example `key = "B"`.
+
+Because built-ins come first and exact matches fire immediately, with the
+defaults in the Text menu `C`, `D`, and `S` always mean Copy, Dictionary, and
+Split. A workflow or text action keyed `C` is shadowed, and one keyed `CV` or
+`CD` can never be typed because the first `C` already fires Copy. The same
+applies to Dashboard built-ins: a workflow keyed `G` is fine (no default
+built-in `G`), while a workflow keyed `GE` is unreachable because `G` completes
+first if such a row exists. Changing a built-in key moves that shadowing to the
+new key.
 
 The Scroll menu never includes workflows or text actions, so their keys never
-collide with `J`, `K`, `I`, `D`, `GG`, or `Shift+G`.
+collide with the Scroll rows.
 
 ### What a menu key may contain
 
@@ -153,9 +178,12 @@ collide with `J`, `K`, `I`, `D`, `GG`, or `Shift+G`.
   its uppercase character, so `key = "g"` never matches. Write `key = "G"`.
 - Digits and punctuation are matched as typed: `` ` - = [ ] \ ; ' , . / ``.
 - Multi-character chords work: `key = "PR"`, `key = "GG"`, `key = "9"`.
-- Do not use `Space` (it closes the overlay) or bare modifiers as keys. `Shift`
-  is special only in the built-in Scroll row `Shift+G`, which relies on the
-  internal shift glyph.
+- Do not use `Space` (it closes the overlay). While a menu is open, a bare
+  modifier types a stand-in glyph: `Shift` types `󰘶`, `Ctrl` `⌃`, `Alt` `⌥`,
+  `Cmd` `⌘`, `Tab` `⇥`, and `Enter` `⏎`; keys with no stand-in glyph are
+  ignored. That is how the default Scroll row `scroll_bottom = "󰘶G"` works as
+  `Shift` then `G`; you can replace it with any ordinary key. Custom keys can
+  use those glyphs, but ordinary keys are clearer.
 - Avoid `/` in keys when you rely on typing it in hint filtering, but it is
   accepted in menus.
 
@@ -197,8 +225,9 @@ Two conditions make a group work:
 1. **No exact row on the prefix.** If anything in that menu — a built-in, a
    text action, the editor, or a workflow — is keyed `A`, typing `A` runs it at
    once and `AO` / `AR` can never be typed. Pick a prefix letter that is unused
-   in the menu. (In the Text menu, `C`, `D`, and `S` are built in; in the
-   Dashboard, `T P S I M E O`.)
+   in the menu. (With the defaults, `C`, `D`, and `S` are built in for the Text
+  menu, and `T P S I M E O` for the Dashboard — unless you changed
+  `[menu]`.)
 2. **The grouped rows must be valid when you type the prefix.** Only workflows
    that pass the role and app checks are offered, so `AO` and `AR` appear in the
    Text menu only when a text field is selected, and `GC` / `GD` appear in the

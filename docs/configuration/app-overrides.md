@@ -47,7 +47,7 @@ Only fields the engine re-reads at runtime can be overridden:
 | `visibility_checking_level` | enum | `"Loose"` | `"Loosest"`, `"Loose"`, `"Medium"`, `"Strict"` |
 
 Every field is optional: anything omitted keeps the global value. Fields not in
-this list (theme, keys, workflows, `hint_keys`, `grid`, `ocr_languages`,
+this list (theme, `menu`, workflows, `hint_keys`, `grid`, `ocr_languages`,
 `dictionaries`, `electron_initial_wait_ms`, `hide_scrolling_menu`) cannot be set
 per app and are ignored if present.
 
