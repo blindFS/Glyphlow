@@ -57,8 +57,8 @@ export default defineConfig({
       { text: 'Guide', link: '/guide/', activeMatch: '/guide/' },
       { text: 'Configuration', link: '/configuration/', activeMatch: '/configuration/' },
       { text: 'Workflows', link: '/workflows/', activeMatch: '/workflows/' },
-      { text: 'CLI', link: '/cli', activeMatch: '/cli' },
       { text: "What's new", link: '/whats-new', activeMatch: '^/whats-new' },
+      { text: 'CLI', link: '/cli', activeMatch: '/cli' },
     ],
     sidebar: {
       '/guide/': [

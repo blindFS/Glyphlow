@@ -245,9 +245,6 @@ async function copy(text: string, flag: typeof copiedInstall) {
               />
             </figure>
 
-            <div class="gl-chip gl-chip-a" aria-hidden="true">PR</div>
-            <div class="gl-chip gl-chip-b" aria-hidden="true">XA</div>
-
             <div class="gl-trigger-pill" aria-hidden="true">
               <span class="gl-keycap">⌥</span>
               <span class="gl-keycap">G</span>
@@ -1326,35 +1323,6 @@ async function copy(text: string, flag: typeof copiedInstall) {
   50% {
     transform: rotate(3.5deg) translateY(-11px);
   }
-}
-
-.gl-chip {
-  position: absolute;
-  z-index: 6;
-  padding: 6px 9px;
-  border-radius: 7px;
-  background: linear-gradient(180deg, #a9c4ff 0%, #769ff0 100%);
-  color: #111726;
-  font-family: var(--gl-mono);
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  line-height: 1;
-  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.48), 0 0 22px rgba(118, 159, 240, 0.42);
-}
-
-.gl-chip-a {
-  left: 38%;
-  top: 18%;
-  transform: rotate(-3deg);
-}
-
-.gl-chip-b {
-  right: 20%;
-  bottom: 10%;
-  transform: rotate(3deg);
-  background: linear-gradient(180deg, #9ff0c2 0%, #6fd89a 100%);
-  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.48), 0 0 22px rgba(111, 216, 154, 0.4);
 }
 
 .gl-trigger-pill {
@@ -2611,16 +2579,6 @@ async function copy(text: string, flag: typeof copiedInstall) {
     bottom: -2px;
     padding: 7px 10px 7px 8px;
     font-size: 10.5px;
-  }
-
-  .gl-chip-a {
-    left: 36%;
-    top: 15%;
-  }
-
-  .gl-chip-b {
-    right: 14%;
-    bottom: 9%;
   }
 
   .gl-section {
