@@ -32,6 +32,7 @@ const navLinks = [
   { label: 'Features', href: '#features' },
   { label: 'Workflows', href: '#workflows' },
   { label: 'Customize', href: '#customize' },
+  { label: "What's new", href: '/whats-new' },
   { label: 'Docs', href: '/guide/getting-started' },
   { label: 'GitHub', href: 'https://github.com/blindFS/Glyphlow', external: true },
 ]
